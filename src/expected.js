@@ -26,10 +26,11 @@ export const SEVEN_MARKS = {
  * The reservation board. `party` is the crew that set out (ids), `forgotten` those the crew no longer remembers.
  * Returns { text, reading, count, names }: the sign as drawn, and what the beam reads.
  */
-export function reservation({ party, forgotten = [] }) {
+export function reservation({ party, forgotten = [], zone = null }) {
   const names = party.map((id) => SURNAME[id] || id.toUpperCase());
   const count = party.length;
-  const text = `RESERVED\nPARTY OF ${count} · DRAINERS\n${names.join(' · ')}\nBOOKED SIX WEEKS AGO`;
+  // `zone` is the line the facility posts for this attraction (rides.js zoneOf): it goes at the foot of the board.
+  const text = `RESERVED\nPARTY OF ${count} · DRAINERS\n${names.join(' · ')}\nBOOKED SIX WEEKS AGO${zone ? `\n${zone}` : ''}`;
   const kept = party.filter((id) => forgotten.includes(id)).map((id) => SURNAME[id] || id.toUpperCase());
   const reading = `RESERVATION · PARTY OF ${count} · ${names.join(', ')} · BOOKED THE WEEK CREW SEVEN WENT DOWN${kept.length ? ` · STILL LISTED: ${kept.join(', ')}` : ''}`;
   return { text, reading, count, names };

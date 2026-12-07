@@ -291,6 +291,7 @@ No long cutscenes. The story comes through:
 - **Safe Room graffiti**
 - **Lost & Found items**: a sunglasses case, a child's armband, a Pumphouse ID badge. Each has a one-line note, collected in an in-game logbook.
 - **Field Manual pages** (the build already has *Field Manual / 001*): Pumphouse documents explaining the gear, written by Dez, with increasingly worried notes in the margins.
+- **The park still posts itself** (built, `src/rides.js`): each dock's reservation board ends with the attraction's zone, ride family and posted hourly capacity ("ZONE · LEISURE · LAZY RIVER · ~1,000/HR"), for a park with nobody in it. From the second attraction a slide is built into one dock wall, with no destination posted; its colour is the only sign, and the crew learn the rule by riding (blue: the water by the raft; yellow: back out of the same slide; red: the far end, with something waiting; black: far dark water, and Drift rises).
 - **The facility expected you** (built, `src/expected.js`): every dock has a reservation board for a Drainer party of four under the crew's surnames, booked six weeks ago, the week Crew Seven went down. A crewmate the crew has forgotten stays on it. Further in, a mark from Crew Seven written to one of the crew by name, from the person they are tied to: Caleb to Mars ("I kept count like you taught me. It kept coming out one short"), Priya to June ("The map is right. We moved"), Crew Seven to Dez about the welds, the rider to Tubs. Both are read with the inspection beam.
 
 ---
@@ -300,6 +301,8 @@ No long cutscenes. The story comes through:
 - **Left 4 Dead:** four-person co-op, special entities with distinct counters, a pacing director, safe rooms with sealed doors and graffiti, campaigns with finales. Hydrophobia borrows the *structure*, not the characters, enemies or story.
 - **Six Flags' Boo Blasters on Boo Hill:** dark-ride shooting gallery with targets built into the set and a running score. Hydrophobia borrows the *ride feel*: the raft, the score, the targets that make the scenery react.
 - **The Backrooms / Poolrooms:** the community-created liminal-space mythology. Hydrophobia uses the setting, but its entities, factions and characters are original.
+- **Colour-coded slides:** Backrooms community writing about the Poolrooms has slides built into the walls whose colour says where they lead. Hydrophobia takes the *idea* only; its colour rule (blue by the raft, yellow back out of the same slide, red to something waiting, black into dark water) and everything it does are its own, and no text or entities come from there.
+- **Real waterparks:** the park is laid out like one. A field guide to waterpark ride types (body slides, raft and tube slides, rivers, pools, explore-and-play) and the usual zones (thrill, family, kids, leisure) give each attraction its zone, ride family and posted hourly capacity (`src/rides.js`); the reservation board at each dock carries that line.
 
 ---
 

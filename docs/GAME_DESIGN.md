@@ -69,6 +69,8 @@ See [STORY_AND_LORE.md](STORY_AND_LORE.md) for the setting, the Drainer crew, th
 ## Inspirations
 - **Left 4 Dead:** the on-foot exploration and Safe Room structure (four-person crew, special entities with counters, pacing director, sealed safe rooms).
 - **Six Flags' Boo Blasters on Boo Hill:** the rail-shooter feel (a ride vehicle, targets built into the set, a running score).
+- **Real waterparks:** each attraction has a zone (leisure, family, kids, thrill, back of house), a ride family and a posted hourly capacity, as a park is laid out (`src/rides.js`).
+- **Backrooms writing about the Poolrooms:** slides built into the walls whose colour says where they lead. The idea only; the rule and its outcomes are this game's.
 
 ## References
 - Boo Blasters on Boo Hill (dark-ride shooter): https://www.sixflags.com/canadaswonderland/attractions/boo-blasters-on-boo-hill
@@ -76,4 +78,6 @@ See [STORY_AND_LORE.md](STORY_AND_LORE.md) for the setting, the Drainer crew, th
 - Backrooms (Steam): https://store.steampowered.com/app/5496060/Backrooms/
 - dirien/backrooms (web Backrooms project): https://github.com/dirien/backrooms
 - r/threejs procedural Backrooms game: https://www.reddit.com/r/threejs/comments/1sm0hhx/backrooms_inspired_procedural_game/
+- The Park Database, *A Field Guide to Waterpark Rides* (2017) and "Deconstructing a Waterpark": https://www.theparkdb.com/blog/deconstructing-a-waterpark/ (ride types and hourly capacities; facts only, no artwork used)
+- Backrooms wiki, Level 37 (the Poolrooms): https://backrooms-wiki.wikidot.com/level-37 (setting reference; no text used)
 - r/poolrooms reference imagery: https://www.reddit.com/r/poolrooms/comments/1vj6dep/this_is_what_the_pool_rooms_really_look_like/

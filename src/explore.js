@@ -62,6 +62,7 @@ import { chooseClosure } from './ai/corridor.js';
 import { planDrains, serviceRuns, serviceSpace } from './architecture.js';
 import { tickChapter, allows as chapterAllows, floorAfter } from './chapterbeats.js';
 import { reservation, sevenMark, CREW_ON_BOARD, crewOnMark } from './expected.js';
+import { zoneOf, planSlide, SLIDE_RULE } from './rides.js';
 import { RING_TIMES, ringSpot, mayHappen as wrongWaterMay } from './ai/wrongwater.js';
 import { lightFor, isFailing } from './render/lightstyle.js';
 import { noteClaim, noteReading } from './fieldnotes.js';
@@ -821,7 +822,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     const present = ['mars', 'june', 'dez', 'tubs'].filter((id) => !(state.forgotten || []).includes(id));
     const out = { board: null, mark: null };
     if (near.length) {
-      const r = reservation({ party: ['mars', 'dez', 'tubs', 'june'], forgotten: state.forgotten || [] });
+      const r = reservation({ party: ['mars', 'dez', 'tubs', 'june'], forgotten: state.forgotten || [], zone: zoneOf(sector.id).line });
       const w = wallSpot(...near[0]);
       label(r.text, 'count', add(w.pos, [0, -0.2, 0]), w.normal, 1.4, 0.8, 512, 300, { drift: false });
       out.board = { ...r, pos: add(w.pos, [0, -0.2, 0]), read: false };
@@ -834,6 +835,46 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     }
     return out;
   })();
+  // ---------- The slide (rides.js) ----------
+  // A slide mouth built into one wall, its tube climbing to the ceiling. No sign says where it goes; its colour does.
+  const SLIDE_TINT = { blue: '#3f8fb3', yellow: '#d6b13c', red: '#b8483f', black: '#121516' };
+  const slide = (() => {
+    const p = planSlide(grid.map((r) => r.join('')), sector.index);
+    if (!p) return null;
+    const c = center(...p.mouth), n = [-p.wall[0], 0, -p.wall[1]];
+    const back = [c[0] + p.wall[0] * (CELL / 2 - 0.5), 0, c[2] + p.wall[1] * (CELL / 2 - 0.5)];
+    const mat = { color: linear(SLIDE_TINT[p.colour]), metallic: 0.1, roughness: 0.35, emission: 0.02 };
+    const geo = cylinder(16, 0, 1);
+    writeSegment(P(`Slide tube ${p.colour}`, geo, mat).matrix, [back[0], 0.75, back[2]], [back[0], wallH - 0.25, back[2]], 0.42);
+    writeSegment(P(`Slide mouth ${p.colour}`, geo, mat).matrix, [back[0], 0.75, back[2]], add([back[0], 0.55, back[2]], scale(n, 0.75)), 0.48);
+    return { ...p, pos: add([back[0], 0.6, back[2]], scale(n, 0.9)), rides: 0 };
+  })();
+  function rideSlide() {
+    if (!slide) return null;
+    slide.rides += 1;
+    const t = center(...slide.to);
+    player.pos[0] = t[0]; player.pos[2] = t[2];
+    if (slide.colour === 'yellow') { player.pos[0] = slide.pos[0]; player.pos[2] = slide.pos[2]; }
+    sound.splash();
+    stir(player.pos, 'splash');
+    jolt(0.5);
+    const caption = {
+      blue: '[the tube spins you twice and spits you out into warm water. The raft is right there]',
+      yellow: slide.rides > 1 ? '[the same slide. Again. You are standing where you got in]' : '[a long dark slide, down and down, and you come out of its mouth. The one you went into]',
+      red: '[it drops you hard onto tile at the far end of the dock. Something here was waiting for whoever came down]',
+      black: '[pitch black the whole way. You land in deep water you do not recognise, and the lights here are out]',
+    }[slide.colour];
+    hud.caption(caption);
+    if (slide.colour === 'red') spawnBloom(add([t[0], 1.2, t[2]], [1.6, 0, 0]));
+    if (slide.colour === 'black') { state.drift = Math.min(100, state.drift + 12); if (!fomen && lamps.some((l) => !l.broken && distance(l.pos, player.pos) < 22)) startFomen('lights'); }
+    // The crew learn the rule only by riding with you: a crewmate who is here says it, and the ledger keeps it.
+    const w = followers.find((f) => !f.gone && !(state.forgotten || []).includes(f.id));
+    if (w) {
+      events.ledger?.('behaviours', `Slides: ${SLIDE_RULE[slide.colour]}`);
+      setTimeout(() => hud.say(w.id.toUpperCase(), { blue: 'Blue put us back by the raft. Remember blue.', yellow: 'We came out where we went in. Yellow goes nowhere.', red: 'Red. Never red again.', black: 'Don\'t take the black ones. I don\'t care where they go.' }[slide.colour], 'crew'), 2200);
+    }
+    return slide.colour;
+  }
   const lockerCell = variant.lockers ? takeCell() : null;
   if (lockerCell) {
     // A second changing room: the same locker numbers, the same broken hinge, the same missing tile, the same cup.
@@ -2362,6 +2403,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
       if (!m.read) { m.read = true; const v = m.to !== (state.character || 'mars') && followers.some((f) => f.id === m.to && !f.gone) ? m.to : crewVoice(); if (v) setTimeout(() => hud.say(v.toUpperCase(), v === m.to ? crewOnMark(m) : `It's for ${m.to === (state.character || 'mars') ? 'you' : m.to[0].toUpperCase() + m.to.slice(1)}. It's from ${m.from}.`, 'crew'), 1200); events.ledger?.('changes', `${sector.name}: a mark from ${m.from} on Crew Seven, written to ${m.to[0].toUpperCase() + m.to.slice(1)}`); }
       return `MARK · TO ${m.to.toUpperCase()} · FROM ${m.from.toUpperCase()} · ${m.text.split('\n').slice(1, -1).join(' ')}`;
     } });
+    if (slide) cands.push({ key: 'slide', obj: slide, pos: slide.pos, need: 0.5, label: 'SLIDE', done: () => `SLIDE · ${slide.colour.toUpperCase()} · NO DESTINATION POSTED · WATER RUNNING` });
     // Signs read in the beam say what they say now: at high Drift that is not what they said before (driftsign.js).
     signParts.forEach((s, i) => {
       const m = s.home ? s.alt.matrix : s.part.matrix;
@@ -3217,6 +3259,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     updateFollowers(dt);
     updateWavePool(dt, eye, dir);
     updateLamp(dt, eye, ask);
+    if (slide && Math.hypot(slide.pos[0] - player.pos[0], slide.pos[2] - player.pos[2]) < 2) { ask(2, `E · Ride the ${slide.colour} slide · no destination posted`); if (wasPressed('e')) rideSlide(); }
     updateSurvey();
     if (driftState(driftSigns, state.drift) !== driftSigns) setDriftSigns(!driftSigns);
     else if ((driftSignT -= dt) <= 0) { driftSignT = 0.25; tickDriftSigns(); }
@@ -4451,7 +4494,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     for (let i = 0; i < (r.valves || 0); i++) { const v = pumpValves.find((x) => x.id === valveOrder[i]); if (v) v.open = true; }
     valveStep = r.valves || 0;
   }
-  if (import.meta.env.DEV) window.__explore = { get prompts() { return lastPrompts.map((p) => p[1]); }, corridor, closeCorridor, openCorridor, corridorCell, get closedCell() { return closedCell; }, closedWall, openCell, vents, ventHeard, heard, scanTick: (dt, eye, dir) => scanTick(dt, eye, dir), get acousticZone() { return acousticZone; }, zoneHere: (x, z) => zoneAt(x, z, { open: acousticOpen, water: isWater, openSky: !!rules.openSky }), get submerged() { return submerged; }, get lockCell() { return lockCell; }, openDoorNear, keypads, gates, openKeypad: () => { keypadOpen = true; }, get keypadOpen() { return keypadOpen; }, blockedAt: (x, z) => blocked(x, z), refl, selfFig, reflectionSpot, parts, camRig, takenCells, habits, falseDoor, showFalseDoor, wallParts, get time() { return time; }, signSeen, moved, placeMoved, wrongVoice, movedSign, trail, watcher, perchWatcher, watcherFig, startDriftSteps, get driftSteps() { return driftSteps; }, attendant: attendantAI, issueDirective, expected, headHere, headLift, surface, service, signedAt, wrongWater, updateWrongWater, pipeRuns, learning, guestsHere, get fomen() { return fomen; }, startFomen: (k) => startFomen(k), burstDamage, burstWindup, rows, thread, threadParts, ripGrid, ripPart, get ripCell() { return ripCell; }, routeTo, get W() { return W; }, get H() { return H; }, isWall, cellOf, center, wetMarks: wet, wetParts, waterField: field, ringParts, caustics, waterLevel, stir, jolt, effects, get blown() { return blown; }, flashes, frameEnv: () => lastEnv, marcos, get marcoApart() { return marcoApart; }, mirror: () => mirrorSurface && detachMirror && { height: mirrorSurface.height, parts: mirrorSurface.partIndices.length, key: mirrorKey }, models: () => parts.filter((p) => p.model).map((p) => ({ model: p.model, name: p.name, at: [p.matrix[12], p.matrix[13], p.matrix[14]] })), flashes, budget, wave: (n, f) => wave(n, f), lineOfSight, get remembered() { return remembered; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get driftSigns() { return driftSigns; }, get wedges() { return lastWedges; }, survey, get surveyCoverage() { return surveyCoverage(survey, surveyOpen); }, surveyOpen, omen: (k) => startFomen(k), circuit, setEmergency, setBlackout, get blackout() { return blackout; }, signParts, get resetT() { return resetT; }, get emergency() { return emergency; }, blocked, isWall, finds, found, get lampPlaced() { return lampPlaced; }, lights: () => gatherLights(add(player.pos, [0, 1.6, 0])), get hesitation() { return hesitation; }, get lastOmen() { return lastFomen; }, get marcoAct() { return marcoAct; }, set marcoAct(v) { marcoAct = v; }, marcos, columns, wavePool, get basin() { return basin; }, isWater, floorTop, get operating() { return operating; }, set operating(v) { operating = v; }, panelFront, holdT, shoot, spawnBloom, occupant, lockers, noise, violate, get omenState() { return fomen; }, door, blooms, lamps, director, followers, get dockKind() { return dockKind; }, get valves() { return { order: valveOrder, step: valveStep, list: pumpValves }; }, june: juneEvent, thread, get clock() { return clock; }, stagnant, player, center, undertow, lifeguard, cellPos, panelPos, raftPos, code, find, floaters, restorePower };
+  if (import.meta.env.DEV) window.__explore = { get prompts() { return lastPrompts.map((p) => p[1]); }, corridor, closeCorridor, openCorridor, corridorCell, get closedCell() { return closedCell; }, closedWall, openCell, vents, ventHeard, heard, scanTick: (dt, eye, dir) => scanTick(dt, eye, dir), get acousticZone() { return acousticZone; }, zoneHere: (x, z) => zoneAt(x, z, { open: acousticOpen, water: isWater, openSky: !!rules.openSky }), get submerged() { return submerged; }, get lockCell() { return lockCell; }, openDoorNear, keypads, gates, openKeypad: () => { keypadOpen = true; }, get keypadOpen() { return keypadOpen; }, blockedAt: (x, z) => blocked(x, z), refl, selfFig, reflectionSpot, parts, camRig, takenCells, habits, falseDoor, showFalseDoor, wallParts, get time() { return time; }, signSeen, moved, placeMoved, wrongVoice, movedSign, trail, watcher, perchWatcher, watcherFig, startDriftSteps, get driftSteps() { return driftSteps; }, attendant: attendantAI, issueDirective, expected, slide, rideSlide, headHere, headLift, surface, service, signedAt, wrongWater, updateWrongWater, pipeRuns, learning, guestsHere, get fomen() { return fomen; }, startFomen: (k) => startFomen(k), burstDamage, burstWindup, rows, thread, threadParts, ripGrid, ripPart, get ripCell() { return ripCell; }, routeTo, get W() { return W; }, get H() { return H; }, isWall, cellOf, center, wetMarks: wet, wetParts, waterField: field, ringParts, caustics, waterLevel, stir, jolt, effects, get blown() { return blown; }, flashes, frameEnv: () => lastEnv, marcos, get marcoApart() { return marcoApart; }, mirror: () => mirrorSurface && detachMirror && { height: mirrorSurface.height, parts: mirrorSurface.partIndices.length, key: mirrorKey }, models: () => parts.filter((p) => p.model).map((p) => ({ model: p.model, name: p.name, at: [p.matrix[12], p.matrix[13], p.matrix[14]] })), flashes, budget, wave: (n, f) => wave(n, f), lineOfSight, get remembered() { return remembered; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get driftSigns() { return driftSigns; }, get wedges() { return lastWedges; }, survey, get surveyCoverage() { return surveyCoverage(survey, surveyOpen); }, surveyOpen, omen: (k) => startFomen(k), circuit, setEmergency, setBlackout, get blackout() { return blackout; }, signParts, get resetT() { return resetT; }, get emergency() { return emergency; }, blocked, isWall, finds, found, get lampPlaced() { return lampPlaced; }, lights: () => gatherLights(add(player.pos, [0, 1.6, 0])), get hesitation() { return hesitation; }, get lastOmen() { return lastFomen; }, get marcoAct() { return marcoAct; }, set marcoAct(v) { marcoAct = v; }, marcos, columns, wavePool, get basin() { return basin; }, isWater, floorTop, get operating() { return operating; }, set operating(v) { operating = v; }, panelFront, holdT, shoot, spawnBloom, occupant, lockers, noise, violate, get omenState() { return fomen; }, door, blooms, lamps, director, followers, get dockKind() { return dockKind; }, get valves() { return { order: valveOrder, step: valveStep, list: pumpValves }; }, june: juneEvent, thread, get clock() { return clock; }, stagnant, player, center, undertow, lifeguard, cellPos, panelPos, raftPos, code, find, floaters, restorePower };
 
   /** ?show=: put the dock into a fixed, readable state for screenshots and visual review. */
   function showcase(name) {
