@@ -1,5 +1,7 @@
 # 0007 · Follow the Backrooms lore where the game uses it
 
+The entity clause below is superseded by [0008](0008-lore-entities.md): the lore's Smilers and Partygoers are now in the game.
+
 ## Context
 
 The game is set in the Poolrooms, a place from Backrooms community writing. When a feature comes from that lore (the colour-coded slides were the first), an early version invented its own meanings. The owner asked that the game follow the lore rather than make up its own, unless that is necessary.

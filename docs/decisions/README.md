@@ -10,4 +10,5 @@ Short records of choices that shape the code: what was decided, why, and what wo
 | [0004](0004-ai-crew-before-netcode.md) | Single player with an AI crew before online play |
 | [0005](0005-recorded-sound.md) | Recorded sound where a free recording fits, synthesis everywhere else |
 | [0006](0006-engineering-foundation.md) | Keep 67js; fix CI, add unit tests and type checking first; workers, WASM and a server only when measured or needed |
-| [0007](0007-follow-the-lore.md) | Where a feature comes from the Backrooms lore, follow the lore; invent only where it is silent; its entities are not added without a decision |
+| [0007](0007-follow-the-lore.md) | Where a feature comes from the Backrooms lore, follow the lore; invent only where it is silent; its entities are not added without a decision (superseded by 0008) |
+| [0008](0008-lore-entities.md) | Include the lore's Smilers and Partygoers beside the game's own entities, within the fair rules |

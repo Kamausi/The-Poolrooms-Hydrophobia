@@ -202,6 +202,13 @@ A very tall, thin figure on an impossibly high white chair, overlooking the larg
 - **Lore:** the Lifeguard counts heads. It wants everyone *in the water*, where they belong. Mars eventually realises it's counting her crew, and the count is always one too many.
 - **What it is:** sunburned skin on a body that has never seen the sun, peeling in long strips. The sunglasses have grown into its face. The whistle has grown into its lips; to blow it, it squeezes its own chest.
 
+### From the lore: Smilers and Partygoers
+Two entities from Backrooms community lore, behaving as the lore has them, within this game's fair rules (built, `src/ai/lore.js`; see `docs/decisions/0008-lore-entities.md`).
+
+- **Smilers:** in the dark you see only a glowing grin and two eyes. Staring at one provokes it, and it rushes you (a strike costs 30 health and never kills). Light dispels it: the work lamp, a working fixture, the flash of the blaster. Walk far enough away and it is left behind. It cannot be killed. They come to whoever has stood in the dark a while, from the third attraction on, and one waits at the bottom of a pitch-black slide.
+- **Partygoers:** yellow figures with a fixed smiling face (=). One greets you like a guest and invites you to its party; three seconds later it runs at you, a little slower than you can run, and strikes for 12. Three shots put one down. Two wait in the party room at the bottom of a red or pink slide, and one turns up in the Family Splash Zone, the park's kids' zone.
+- **The crew learn them:** the first sighting of each enters the ledger's behaviours with a crew line.
+
 ### Hazard: Chlorine & Drift
 Not an entity but a pressure system that keeps players moving.
 
@@ -300,8 +307,8 @@ No long cutscenes. The story comes through:
 
 - **Left 4 Dead:** four-person co-op, special entities with distinct counters, a pacing director, safe rooms with sealed doors and graffiti, campaigns with finales. Hydrophobia borrows the *structure*, not the characters, enemies or story.
 - **Six Flags' Boo Blasters on Boo Hill:** dark-ride shooting gallery with targets built into the set and a running score. Hydrophobia borrows the *ride feel*: the raft, the score, the targets that make the scenery react.
-- **The Backrooms / Poolrooms:** the community-created liminal-space mythology. Hydrophobia uses the setting, but its entities, factions and characters are original.
-- **Colour-coded slides:** Backrooms community lore about the Poolrooms (Level 37 and its slide sub-levels) has slides built into the walls whose colour says where they lead. Hydrophobia follows that lore: blue is safe and returns you to ordinary water; yellow resets you to the start; red and pink end in a party-room trap; pitch-black is full of grins in the dark; black-and-white is a dead end (the lore says worse); some tubes loop impossibly with nothing holding them up. The lore's own entities (Partygoers, Smilers) are not added as creatures: the party room holds a Bloom and the grins are only seen. No lore text is used. See `docs/decisions/` for the choice.
+- **The Backrooms / Poolrooms:** the community-created liminal-space mythology. Hydrophobia uses the setting. Its own entities, factions and characters are original, and two of the lore's entities, Smilers and Partygoers, appear beside them (see the entities section).
+- **Colour-coded slides:** Backrooms community lore about the Poolrooms (Level 37 and its slide sub-levels) has slides built into the walls whose colour says where they lead. Hydrophobia follows that lore: blue is safe and returns you to ordinary water; yellow resets you to the start; red and pink end in a party-room trap; pitch-black ends in dark water with a Smiler in it; black-and-white is a dead end (the lore says worse); some tubes loop impossibly with nothing holding them up. The party room holds the lore's Partygoers, and the pitch-black slide ends at a Smiler. No lore text is used. See `docs/decisions/` for the choice.
 - **Real waterparks:** the park is laid out like one. A field guide to waterpark ride types (body slides, raft and tube slides, rivers, pools, explore-and-play) and the usual zones (thrill, family, kids, leisure) give each attraction its zone, ride family and posted hourly capacity (`src/rides.js`); the reservation board at each dock carries that line.
 
 ---

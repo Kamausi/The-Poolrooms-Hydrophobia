@@ -1,7 +1,7 @@
 // The park as a park (rides.js): every dock's reservation board posts its zone, and from the second attraction one
 // wall holds a slide whose colour says where it leads, after the Poolrooms lore. Each kind is ridden: blue (safe) to
 // the channel water by the raft; yellow (reset) back to the mooring you arrived at; red and pink (party room) at the
-// far end with balloons and something waiting; pitch-black into far dark water with grins in it and Drift up;
+// far end with balloons and something waiting; pitch-black into far dark water with a Smiler in it (ai/lore.js) and Drift up;
 // black-and-white (dead end) back out of the mouth, hurt but alive; the unpainted loop out of the same mouth. The crew
 // who ride with you learn the rule, and the ledger keeps it.
 const { open, check, finish } = require('./lib.cjs');
@@ -32,7 +32,7 @@ const { open, check, finish } = require('./lib.cjs');
         r.hurt = before.health - u.state.health; r.alive = u.state.health > 0;
         r.blooms = E.blooms.filter((b) => b.active).length - before.blooms;
         r.balloons = E.parts.filter((q) => /^Slide balloon/.test(q.name) && Math.abs(q.matrix[0]) > 0.01).length;
-        r.grins = E.parts.filter((q) => /^Slide grin/.test(q.name) && Math.abs(q.matrix[0]) > 0.01).length;
+        r.smilers = E.smilers.filter((m) => m.active).length; r.partygoers = E.partygoers.filter((g) => g.active).length; E.smilers.forEach((m) => { m.active = false; }); E.partygoers.forEach((g) => { g.active = false; });
         r.bands = E.parts.filter((q) => /^Slide tube band/.test(q.name)).length;
         r.loop = E.parts.filter((q) => q.name === 'Slide loop').length;
       }
@@ -44,8 +44,8 @@ const { open, check, finish } = require('./lib.cjs');
   check('no slide in the first attraction; each later dock has one, and the prompt names its colour', !out.res[0].slide && out.res.slice(1).every((r) => r.slide && /slide · no destination posted/.test(r.prompt || '')), JSON.stringify(out.res.map((r) => [r.sector, r.colour, r.prompt])));
   check('blue is safe: it lets you out in the channel water by the raft', by('safe')?.water && by('safe').toRaft < 9, JSON.stringify(by('safe')));
   check('yellow sends you back to the start: the mooring where you arrived', by('reset') && by('reset').toStart < 0.5, JSON.stringify(by('reset')));
-  check('red and pink end in a party room at the far end: balloons, and something waiting', out.res.filter((r) => r.kind === 'party').length === 2 && out.res.filter((r) => r.kind === 'party').every((r) => r.balloons === 3 && r.blooms >= 1 && r.toRaft > 10), JSON.stringify(out.res.filter((r) => r.kind === 'party')));
-  check('pitch-black ends in far dark water with grins in the dark, and Drift rises', by('dark')?.water && by('dark').grins === 2 && by('dark').drift >= 10, JSON.stringify(by('dark')));
+  check('red and pink end in a party room at the far end: balloons, and Partygoers waiting', out.res.filter((r) => r.kind === 'party').length === 2 && out.res.filter((r) => r.kind === 'party').every((r) => r.balloons === 3 && r.partygoers === 2 && r.toRaft > 10), JSON.stringify(out.res.filter((r) => r.kind === 'party')));
+  check('pitch-black ends in far dark water with a Smiler in the dark, and Drift rises', by('dark')?.water && by('dark').smilers === 1 && by('dark').drift >= 10, JSON.stringify(by('dark')));
   check('black-and-white is a dead end: banded tube, back out of the mouth, hurt but alive', by('deadend') && by('deadend').bands === 8 && by('deadend').toMouth < 0.5 && by('deadend').hurt >= 20 && by('deadend').alive, JSON.stringify(by('deadend')));
   check('the unpainted tube loops with no supports and lets you out of the same mouth', by('loop') && by('loop').loop === 1 && by('loop').toMouth < 0.5, JSON.stringify(by('loop')));
   check('the crew who rode with you learn the rule, and the ledger keeps it', /Slides: the blue slides are safe/.test(out.ledger) && /Slides: the black-and-white slides are dead ends/.test(out.ledger), out.ledger.match(/Slides:[^"]*/g)?.join(' | ') || 'none');

@@ -8,12 +8,11 @@
 // mouth with no destination posted. The lore's colours, as this game has them:
 //   blue          safe: back into the ordinary water, the channel the raft is on (lore: the Poolrooms or the Blue Channel)
 //   yellow        a reset: back to the mooring where you came in (lore: back to the start, Level 0)
-//   red, pink     a party-room trap: balloons, streamers, and something waiting (lore: Level Fun and its Partygoers)
-//   black         pitch dark water, grins in the dark where faces should be (lore: Smilers)
+//   red, pink     a party-room trap: balloons, streamers, and Partygoers waiting (lore: Level Fun)
+//   black         pitch dark water with a Smiler in it (lore: Smilers)
 //   black-white   a dead end: the tube is capped, and you climb back out hurt (lore: dead ends, or death)
 //   unpainted     an impossible loop: no supports, and it lets you out of the same mouth (lore: looping tubes)
-// Following the lore's outcomes with this game's own entities: the party room holds a Bloom, the grins are only seen,
-// never a new creature. No lore text is used. Pure and unit-tested.
+// The lore's entities at the bottom are in ai/lore.js. No lore text is used. Pure and unit-tested.
 
 /** The ride families of the field guide (what you ride on, and what it is). Capacity is riders per hour, as posted. */
 export const RIDES = {
@@ -56,9 +55,9 @@ export const SLIDE_NAME = { blue: 'blue', yellow: 'yellow', red: 'red', pink: 'p
 export const SLIDE_RULE = {
   blue: 'the blue slides are safe: they set you down in the channel water by the raft',
   yellow: 'the yellow slides send you back to the start: out at the mooring where you came in',
-  red: 'the red slides end in a party room, and something there is waiting',
+  red: 'the red slides end in a party room, and the Partygoers are waiting',
   pink: 'the pink slides end in a party room too',
-  black: 'the pitch-black slides end in dark water with something smiling in it',
+  black: 'the pitch-black slides end in dark water with a Smiler in it',
   blackwhite: 'the black-and-white slides are dead ends: capped at the bottom',
   loop: 'the unpainted slides go round and let you out where you went in',
 };
