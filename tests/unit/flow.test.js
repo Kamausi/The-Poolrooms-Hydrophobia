@@ -25,3 +25,17 @@ describe('the head of water', () => {
     expect(gaugeLine(moves({ drained: { a: true }, power: { a: true } }, 'a'))).toBe('WATER LOW · RAFT: the drain valve opened · ON FOOT: the circuit restored, the pumps running');
   });
 });
+
+import { surfaceOffset, arrivalLine, SURFACE_MAX, SURFACE_UP } from '../../src/flow.js';
+describe('the head of water on foot', () => {
+  it('stands the dock\'s water higher or lower, within a hand\'s width, and the crew notice', () => {
+    expect(surfaceOffset(0)).toBe(0);
+    expect(surfaceOffset(0.25)).toBeCloseTo(0.02);
+    expect(surfaceOffset(9)).toBe(SURFACE_UP);
+    expect(-0.05 + SURFACE_UP).toBeLessThan(0); // never above the deck
+    expect(surfaceOffset(-9)).toBe(-SURFACE_MAX);
+    expect(arrivalLine(0)).toBeNull();
+    expect(arrivalLine(1)).toMatch(/tidemark/);
+    expect(arrivalLine(-1)).toMatch(/dropped/);
+  });
+});

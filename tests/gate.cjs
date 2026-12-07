@@ -211,5 +211,13 @@ const { open, check, finish, BASE } = require('./lib.cjs');
   check('an honest dose clouds the water for twenty seconds, nothing in it can take hold, and staying out is doing as told', !ds.none && ds.honest.kind === 'dose' && ds.honest.doseT > 15 && !ds.honest.heldInDose && ds.honest.outcome === 'complied' && ds.honest.after === 0, JSON.stringify(ds));
   check('staying in the water after the grace is ignoring it, and costs nothing else', !ds.none && ds.stayed.outcome === 'ignored' && !ds.stayed.d, JSON.stringify(ds.stayed));
   check('a false dose miscounts the guests, doses nothing, and keeping to the dry tiles finds something there; the notes keep it', !ds.none && ds.lie.lie && ds.lie.count !== ds.lie.guests && ds.lie.doseT === 0 && ds.lie.outcome === 'complied' && /never clouded/.test(ds.lie.caption) && ds.noted === 'dose', JSON.stringify(ds.lie));
+
+  // On foot the head of water stands the dock's ordinary water higher or lower (flow.js surfaceOffset).
+  const lift = await page.evaluate(() => { const u = window.__underflow;
+    const at = (mods) => { u.beginSector(1); Object.assign(u.state, { drained: {}, drainedBy: {}, pumps: {}, power: {}, routeMod: {}, landing: null }, mods(u.state.sectorKey)); u.startRide(); u.startExplore(); u.sim(1);
+      const E = window.__explore, c = E.find('~')[0], w = E.parts.find((p) => p.name === `Water ${c[0]},${c[1]}`);
+      return { head: E.headHere, lift: +E.headLift.toFixed(3), surface: +E.surface(...c).toFixed(3), mesh: w ? +w.matrix[13].toFixed(3) : null }; };
+    return { normal: at(() => ({})), high: at((k) => ({ pumps: { [k]: true }, routeMod: { [k]: 'flooded' } })), low: at((k) => ({ landing: k })) }; });
+  check('on foot the dock\'s water stands where upstream left it: higher on high water (never above the deck), lower on low, and the water itself moves', lift.normal.lift === 0 && lift.high.lift > 0.02 && lift.high.surface < 0 && lift.low.lift < -0.02 && lift.high.surface > lift.normal.surface && lift.low.surface < lift.normal.surface && (lift.high.mesh === null || lift.high.mesh > lift.normal.mesh), JSON.stringify(lift));
   await finish(browser, errors);
 })();

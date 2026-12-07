@@ -55,3 +55,17 @@ export function gaugeLine(ms) {
   const parts = [['RAFT', by('raft')], ['ON FOOT', by('foot')]].filter(([, w]) => w.length).map(([who, w]) => `${who}: ${w.join(', ')}`);
   return `WATER ${levelWord(h)} · ${parts.join(' · ')}`;
 }
+
+/**
+ * How far the dock's standing water sits above or below its normal line on foot (m): about 8 cm a step, down by at
+ * most 12 cm, up by at most 4 cm (its normal line is 5 cm under the deck, and water never stands above the deck).
+ */
+export const SURFACE_STEP = 0.08, SURFACE_MAX = 0.12, SURFACE_UP = 0.04;
+export const surfaceOffset = (h) => Math.max(-SURFACE_MAX, Math.min(SURFACE_UP, SURFACE_STEP * h));
+
+/** What the crew say when they step off at a dock whose water is not at its normal line, or null. */
+export function arrivalLine(h) {
+  if (h >= 0.5) return 'Water\'s up over the tidemark. That was us. Watch your footing.';
+  if (h <= -0.5) return 'Look at the waterline. It\'s dropped. Whatever we did upstream, it reached here.';
+  return null;
+}
