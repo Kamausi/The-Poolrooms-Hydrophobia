@@ -70,7 +70,7 @@ See [STORY_AND_LORE.md](STORY_AND_LORE.md) for the setting, the Drainer crew, th
 - **Left 4 Dead:** the on-foot exploration and Safe Room structure (four-person crew, special entities with counters, pacing director, sealed safe rooms).
 - **Six Flags' Boo Blasters on Boo Hill:** the rail-shooter feel (a ride vehicle, targets built into the set, a running score).
 - **Real waterparks:** each attraction has a zone (leisure, family, kids, thrill, back of house), a ride family and a posted hourly capacity, as a park is laid out (`src/rides.js`).
-- **Backrooms writing about the Poolrooms:** slides built into the walls whose colour says where they lead. The idea only; the rule and its outcomes are this game's.
+- **Backrooms lore about the Poolrooms:** slides built into the walls whose colour says where they lead, followed as the lore has it (blue safe, yellow back to the start, red and pink a party trap, pitch-black grins in the dark, black-and-white a dead end, looping tubes). Its entities are not added; see `docs/decisions/`.
 
 ## References
 - Boo Blasters on Boo Hill (dark-ride shooter): https://www.sixflags.com/canadaswonderland/attractions/boo-blasters-on-boo-hill

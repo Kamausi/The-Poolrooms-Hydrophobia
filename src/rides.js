@@ -3,14 +3,17 @@
 // thrill, family, kids and leisure). The facility still labels itself this way, with its posted hourly capacity, while
 // nobody comes; the reservation board at each dock carries the label.
 //
-// And the slides. From the second attraction one dock wall holds the mouth of a slide, built into the tile, with no
-// sign saying where it goes. Its colour does: the crew learn the rule by riding.
-//   blue   sets you down in the water by the raft
-//   yellow lets you out of the same slide you went into
-//   red    drops you at the far end of the dock, where something is waiting
-//   black  drops you into the farthest water, in the dark, and Drift rises
-// The colour rule is this game's own; the idea of colour-coded slides that go somewhere other than down comes from
-// Backrooms community writing about the Poolrooms, as an idea only (no text, no entities). Pure and unit-tested.
+// And the slides, after Backrooms community lore about the Poolrooms, where slides built into the walls lead
+// somewhere other than down and their colour says where. From the second attraction one dock wall holds a slide
+// mouth with no destination posted. The lore's colours, as this game has them:
+//   blue          safe: back into the ordinary water, the channel the raft is on (lore: the Poolrooms or the Blue Channel)
+//   yellow        a reset: back to the mooring where you came in (lore: back to the start, Level 0)
+//   red, pink     a party-room trap: balloons, streamers, and something waiting (lore: Level Fun and its Partygoers)
+//   black         pitch dark water, grins in the dark where faces should be (lore: Smilers)
+//   black-white   a dead end: the tube is capped, and you climb back out hurt (lore: dead ends, or death)
+//   unpainted     an impossible loop: no supports, and it lets you out of the same mouth (lore: looping tubes)
+// Following the lore's outcomes with this game's own entities: the party room holds a Bloom, the grins are only seen,
+// never a new creature. No lore text is used. Pure and unit-tested.
 
 /** The ride families of the field guide (what you ride on, and what it is). Capacity is riders per hour, as posted. */
 export const RIDES = {
@@ -41,23 +44,33 @@ export function zoneOf(id) {
 
 // ---------- The slides ----------
 
-export const SLIDE_COLOURS = ['blue', 'yellow', 'red', 'black'];
+/** The slide colours, in the order the attractions meet them. */
+export const SLIDE_COLOURS = ['blue', 'yellow', 'red', 'black', 'blackwhite', 'loop', 'pink'];
 /** The first attraction (by index) with a slide. The first teaches the park; the second hides something in it. */
 export const SLIDES_FROM = 1;
+/** What each colour does, by the lore: where it lets you out. */
+export const SLIDE_KIND = { blue: 'safe', yellow: 'reset', red: 'party', pink: 'party', black: 'dark', blackwhite: 'deadend', loop: 'loop' };
+/** How the slide is named in a prompt or a reading. */
+export const SLIDE_NAME = { blue: 'blue', yellow: 'yellow', red: 'red', pink: 'pink', black: 'pitch-black', blackwhite: 'black-and-white', loop: 'unpainted' };
 /** What the crew learn about each colour, the first time someone rides it with them. */
 export const SLIDE_RULE = {
-  blue: 'the blue slides set you down in the water by the raft',
-  yellow: 'the yellow slides let you out of the slide you went into',
-  red: 'the red slides drop you at the far end, and something is waiting there',
-  black: 'the black slides drop you into dark water, and you come out further gone',
+  blue: 'the blue slides are safe: they set you down in the channel water by the raft',
+  yellow: 'the yellow slides send you back to the start: out at the mooring where you came in',
+  red: 'the red slides end in a party room, and something there is waiting',
+  pink: 'the pink slides end in a party room too',
+  black: 'the pitch-black slides end in dark water with something smiling in it',
+  blackwhite: 'the black-and-white slides are dead ends: capped at the bottom',
+  loop: 'the unpainted slides go round and let you out where you went in',
 };
+/** Damage taken climbing back out of a capped (dead-end) slide: it hurts, it never kills (the lore says worse). */
+export const DEAD_END_HURT = 25;
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const cell = (map, x, z) => map[z]?.[x];
 const isWall = (map, x, z) => { const c = cell(map, x, z); return !c || c === '#'; };
 
 /**
- * This dock's slide: { colour, mouth: [x, z], wall: [dx, dz], to: [x, z] }, or null (the first attraction, or no
+ * This dock's slide: { colour, kind, mouth: [x, z], wall: [dx, dz], to: [x, z] }, or null (the first attraction, or no
  * suitable wall). The mouth is a floor cell against a wall, at least four cells from the dock (the middle one by
  * distance, so it is neither at the mooring nor hidden at the end); `to` is where it lets you out.
  */
@@ -75,9 +88,11 @@ export function planSlide(map, sectorIndex) {
   const [dx, dz] = DIRS.find(([ddx, ddz]) => isWall(map, mouth[0] + ddx, mouth[1] + ddz));
   const far = (list) => list.filter((c) => c[0] !== mouth[0] || c[1] !== mouth[1]).sort((a, b) => dist(b) - dist(a) || a[1] - b[1] || a[0] - b[0])[0];
   const near = (list) => list.filter((c) => dist(c) >= 1).sort((a, b) => dist(a) - dist(b) || a[1] - b[1] || a[0] - b[0])[0];
-  const to = colour === 'blue' ? near(water) || near(floor)
-    : colour === 'yellow' ? mouth
-      : colour === 'red' ? far(floor)
-        : far(water) || far(floor);
-  return to ? { colour, mouth, wall: [dx, dz], to } : null;
+  const kind = SLIDE_KIND[colour];
+  const to = kind === 'safe' ? near(water) || near(floor)
+    : kind === 'reset' ? D
+      : kind === 'loop' || kind === 'deadend' ? mouth
+        : kind === 'party' ? far(floor)
+          : far(water) || far(floor);
+  return to ? { colour, kind, mouth, wall: [dx, dz], to } : null;
 }

@@ -62,7 +62,7 @@ import { chooseClosure } from './ai/corridor.js';
 import { planDrains, serviceRuns, serviceSpace } from './architecture.js';
 import { tickChapter, allows as chapterAllows, floorAfter } from './chapterbeats.js';
 import { reservation, sevenMark, CREW_ON_BOARD, crewOnMark } from './expected.js';
-import { zoneOf, planSlide, SLIDE_RULE } from './rides.js';
+import { zoneOf, planSlide, SLIDE_RULE, SLIDE_NAME, DEAD_END_HURT } from './rides.js';
 import { RING_TIMES, ringSpot, mayHappen as wrongWaterMay } from './ai/wrongwater.js';
 import { lightFor, isFailing } from './render/lightstyle.js';
 import { noteClaim, noteReading } from './fieldnotes.js';
@@ -836,8 +836,10 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     return out;
   })();
   // ---------- The slide (rides.js) ----------
-  // A slide mouth built into one wall, its tube climbing to the ceiling. No sign says where it goes; its colour does.
-  const SLIDE_TINT = { blue: '#3f8fb3', yellow: '#d6b13c', red: '#b8483f', black: '#121516' };
+  // A slide mouth built into one wall, its tube climbing to the ceiling. No sign says where it goes; its colour does,
+  // as the Poolrooms lore has it. What waits at the landing (balloons for a party room, grins in the dark) is made now
+  // and hidden until someone rides.
+  const SLIDE_TINT = { blue: '#3f8fb3', yellow: '#d6b13c', red: '#b8483f', pink: '#d98aa8', black: '#0b0d0e', blackwhite: '#101214', loop: '#e6e3d8' };
   const slide = (() => {
     const p = planSlide(grid.map((r) => r.join('')), sector.index);
     if (!p) return null;
@@ -845,33 +847,52 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     const back = [c[0] + p.wall[0] * (CELL / 2 - 0.5), 0, c[2] + p.wall[1] * (CELL / 2 - 0.5)];
     const mat = { color: linear(SLIDE_TINT[p.colour]), metallic: 0.1, roughness: 0.35, emission: 0.02 };
     const geo = cylinder(16, 0, 1);
-    writeSegment(P(`Slide tube ${p.colour}`, geo, mat).matrix, [back[0], 0.75, back[2]], [back[0], wallH - 0.25, back[2]], 0.42);
+    const top = wallH - 0.25;
+    if (p.colour === 'blackwhite') {
+      // Black and white bands, a hand's width each way: two materials, alternating up the tube.
+      const white = { ...mat, color: linear('#e8e6df') }, bands = 8;
+      for (let k = 0; k < bands; k++) writeSegment(P(`Slide tube band ${k}`, geo, k % 2 ? white : mat).matrix, [back[0], 0.75 + (top - 0.75) * k / bands, back[2]], [back[0], 0.75 + (top - 0.75) * (k + 1) / bands, back[2]], 0.42);
+    } else writeSegment(P(`Slide tube ${p.colour}`, geo, mat).matrix, [back[0], 0.75, back[2]], [back[0], top, back[2]], 0.42);
     writeSegment(P(`Slide mouth ${p.colour}`, geo, mat).matrix, [back[0], 0.75, back[2]], add([back[0], 0.55, back[2]], scale(n, 0.75)), 0.48);
-    return { ...p, pos: add([back[0], 0.6, back[2]], scale(n, 0.9)), rides: 0 };
+    if (p.kind === 'loop') {
+      // The impossible tube: a full loop overhead with nothing holding it up.
+      writeBasis(P('Slide loop', torus(0.12, 40, 12), mat).matrix, [back[0] + n[0] * 1.4, top - 1.2, back[2] + n[2] * 1.4], [n[2], 0, -n[0]], [0, 1, 0], n, 1.2, 1.2, 1.2);
+    }
+    const t = center(...p.to);
+    // A party room: balloons tied to nothing, at the landing. Hidden until someone comes down.
+    const balloons = p.kind === 'party' ? [0, 1, 2].map((k) => { const b = P(`Slide balloon ${k}`, sphere(12, 8), { color: linear(k % 2 ? '#d98aa8' : '#b8483f'), metallic: 0, roughness: 0.3 }); writeYaw(b.matrix, [t[0] + (k - 1) * 0.7, 1.6 + k * 0.25, t[2] + 0.9], 0, 0.22, 0.28, 0.22); hide(b); return b; }) : [];
+    // Pitch black: two rows of teeth in the dark where faces should be. Seen for a moment, never a creature.
+    const grinAt = [];
+    const grins = p.kind === 'dark' ? [0, 1].map((k) => { const g = P(`Slide grin ${k}`, slab, glow([0.95, 0.95, 0.9], 1.6)); writeYaw(g.matrix, [t[0] + 2.2 + k * 1.1, 1.55 - k * 0.1, t[2] + 2.4 - k * 0.6], 0.3, 0.32, 0.05, 0.02); grinAt.push([...g.matrix]); hide(g); return g; }) : [];
+    return { ...p, pos: add([back[0], 0.6, back[2]], scale(n, 0.9)), rides: 0, balloons, grins, grinT: 0, grinAt };
   })();
   function rideSlide() {
     if (!slide) return null;
     slide.rides += 1;
     const t = center(...slide.to);
-    player.pos[0] = t[0]; player.pos[2] = t[2];
-    if (slide.colour === 'yellow') { player.pos[0] = slide.pos[0]; player.pos[2] = slide.pos[2]; }
+    const kind = slide.kind;
+    if (kind === 'reset') { player.pos[0] = arrivedAt[0]; player.pos[2] = arrivedAt[2]; }
+    else if (kind === 'loop' || kind === 'deadend') { player.pos[0] = slide.pos[0]; player.pos[2] = slide.pos[2]; }
+    else { player.pos[0] = t[0]; player.pos[2] = t[2]; }
     sound.splash();
     stir(player.pos, 'splash');
     jolt(0.5);
-    const caption = {
-      blue: '[the tube spins you twice and spits you out into warm water. The raft is right there]',
-      yellow: slide.rides > 1 ? '[the same slide. Again. You are standing where you got in]' : '[a long dark slide, down and down, and you come out of its mouth. The one you went into]',
-      red: '[it drops you hard onto tile at the far end of the dock. Something here was waiting for whoever came down]',
-      black: '[pitch black the whole way. You land in deep water you do not recognise, and the lights here are out]',
-    }[slide.colour];
-    hud.caption(caption);
-    if (slide.colour === 'red') spawnBloom(add([t[0], 1.2, t[2]], [1.6, 0, 0]));
-    if (slide.colour === 'black') { state.drift = Math.min(100, state.drift + 12); if (!fomen && lamps.some((l) => !l.broken && distance(l.pos, player.pos) < 22)) startFomen('lights'); }
+    hud.caption({
+      safe: '[the tube spins you twice and lets you out into warm channel water. The raft is right there]',
+      reset: '[a long yellow slide that goes on too long. It lets you out at the mooring, where you first stepped off]',
+      party: '[it drops you onto tile at the far end. Balloons. Streamers in the water. Something here was waiting for whoever came down]',
+      dark: '[pitch black the whole way. You land in deep water you do not recognise, and in the dark there are teeth, smiling]',
+      deadend: '[forty metres down the tube stops at a welded cap. You climb back up the way you came, on your elbows]',
+      loop: slide.rides > 1 ? '[round again, and out of the same mouth. The tube has no supports. It never did]' : '[it goes round, and round, and lets you out of the mouth you went in by]',
+    }[kind]);
+    if (kind === 'party') { slide.balloons.forEach((b, k) => writeYaw(b.matrix, [t[0] + (k - 1) * 0.7, 1.6 + k * 0.25, t[2] + 0.9], 0, 0.22, 0.28, 0.22)); spawnBloom(add([t[0], 1.2, t[2]], [1.6, 0, 0])); }
+    if (kind === 'dark') { state.drift = Math.min(100, state.drift + 12); slide.grinT = 2.5; slide.grins.forEach((g, k) => g.matrix.set(slide.grinAt[k])); if (!fomen && lamps.some((l) => !l.broken && distance(l.pos, player.pos) < 22)) startFomen('lights'); }
+    if (kind === 'deadend') { state.health = Math.max(1, state.health - DEAD_END_HURT); state.drift = Math.min(100, state.drift + 5); sound.thump?.(0.6); }
     // The crew learn the rule only by riding with you: a crewmate who is here says it, and the ledger keeps it.
     const w = followers.find((f) => !f.gone && !(state.forgotten || []).includes(f.id));
     if (w) {
       events.ledger?.('behaviours', `Slides: ${SLIDE_RULE[slide.colour]}`);
-      setTimeout(() => hud.say(w.id.toUpperCase(), { blue: 'Blue put us back by the raft. Remember blue.', yellow: 'We came out where we went in. Yellow goes nowhere.', red: 'Red. Never red again.', black: 'Don\'t take the black ones. I don\'t care where they go.' }[slide.colour], 'crew'), 2200);
+      setTimeout(() => hud.say(w.id.toUpperCase(), { safe: 'Blue\'s the safe one. Blue goes back to the water.', reset: 'Yellow sends you back to the start. Every time.', party: 'Never the red ones. Never the pink.', dark: 'Don\'t take the black ones. Don\'t look at what\'s smiling.', deadend: 'Black and white is a dead end. Some people say worse.', loop: 'It goes round forever. It\'s not even holding on to anything.' }[kind], 'crew'), 2200);
     }
     return slide.colour;
   }
@@ -1440,6 +1461,8 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
 
   // ---------- Player ----------
   const player = { pos: opts.pos ? [...opts.pos] : [dockC[0] - dockWall[0] * 1.2, 0, dockC[2] - dockWall[1] * 1.2], yaw: 0, pitch: 0, floor: 0 };
+  // Where you first stepped off: a yellow slide sends you back here (rides.js).
+  const arrivedAt = [dockC[0] - dockWall[0] * 1.2, 0, dockC[2] - dockWall[1] * 1.2];
   player.yaw = opts.yaw ?? ([[0, -1, 0], [1, 0, -Math.PI / 2], [0, 1, Math.PI], [-1, 0, Math.PI / 2]].find(([dx, dz]) => !blocked(dx0 + dx, dz0 + dz))?.[2] ?? 0);
   let time = 0;
   let ripple = [0, -100, 0], rippleTime = -10;
@@ -2403,7 +2426,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
       if (!m.read) { m.read = true; const v = m.to !== (state.character || 'mars') && followers.some((f) => f.id === m.to && !f.gone) ? m.to : crewVoice(); if (v) setTimeout(() => hud.say(v.toUpperCase(), v === m.to ? crewOnMark(m) : `It's for ${m.to === (state.character || 'mars') ? 'you' : m.to[0].toUpperCase() + m.to.slice(1)}. It's from ${m.from}.`, 'crew'), 1200); events.ledger?.('changes', `${sector.name}: a mark from ${m.from} on Crew Seven, written to ${m.to[0].toUpperCase() + m.to.slice(1)}`); }
       return `MARK · TO ${m.to.toUpperCase()} · FROM ${m.from.toUpperCase()} · ${m.text.split('\n').slice(1, -1).join(' ')}`;
     } });
-    if (slide) cands.push({ key: 'slide', obj: slide, pos: slide.pos, need: 0.5, label: 'SLIDE', done: () => `SLIDE · ${slide.colour.toUpperCase()} · NO DESTINATION POSTED · WATER RUNNING` });
+    if (slide) cands.push({ key: 'slide', obj: slide, pos: slide.pos, need: 0.5, label: 'SLIDE', done: () => `SLIDE · ${SLIDE_NAME[slide.colour].toUpperCase()} · NO DESTINATION POSTED · ${slide.kind === 'deadend' ? 'NO WATER RUNNING' : 'WATER RUNNING'}` });
     // Signs read in the beam say what they say now: at high Drift that is not what they said before (driftsign.js).
     signParts.forEach((s, i) => {
       const m = s.home ? s.alt.matrix : s.part.matrix;
@@ -3259,7 +3282,8 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     updateFollowers(dt);
     updateWavePool(dt, eye, dir);
     updateLamp(dt, eye, ask);
-    if (slide && Math.hypot(slide.pos[0] - player.pos[0], slide.pos[2] - player.pos[2]) < 2) { ask(2, `E · Ride the ${slide.colour} slide · no destination posted`); if (wasPressed('e')) rideSlide(); }
+    if (slide && Math.hypot(slide.pos[0] - player.pos[0], slide.pos[2] - player.pos[2]) < 2) { ask(2, `E · Ride the ${SLIDE_NAME[slide.colour]} slide · no destination posted`); if (wasPressed('e')) rideSlide(); }
+    if (slide?.grinT > 0 && (slide.grinT -= dt) <= 0) slide.grins.forEach(hide);
     updateSurvey();
     if (driftState(driftSigns, state.drift) !== driftSigns) setDriftSigns(!driftSigns);
     else if ((driftSignT -= dt) <= 0) { driftSignT = 0.25; tickDriftSigns(); }
