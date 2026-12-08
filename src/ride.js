@@ -17,7 +17,8 @@ import { hud } from './hud.js';
 import { sound } from './audio/audio.js';
 import { quality } from './render/quality.js';
 import { rumble } from './feel/haptics.js';
-import { planColonnade, archRadius } from './poolrooms.js';
+import { planColonnade, archRadius, boreCircle, boreGeometry, planOverpass } from './poolrooms.js';
+import { SLIDE_COLOURS, SLIDE_TINT } from './rides.js';
 import { createBudget } from './ai/pressure.js';
 import { createRig } from './feel/spring.js';
 import { seaState, raftOnWaves } from './feel/float.js';
@@ -89,6 +90,8 @@ export function createRide(canvas, state, sector, events, opts = {}) {
   const thinRing = torus(0.06, 48, 10);
   const post = cylinder(16, 0.05, 1);
   const plane = quad();
+  // The round tiled bore of the tunnel stretches (tube, flume, descent): one shared open cylinder in the wall tile.
+  const boreGeo = boreGeometry(40);
   const parts = [];
   const P = (name, geometry, material) => {
     const p = { name, geometry, matrix: new Float32Array(16), material };
@@ -106,7 +109,7 @@ export function createRide(canvas, state, sector, events, opts = {}) {
   for (let i = 0; i < SEGMENTS; i++) {
     segments.push({
       s: i * SEG,
-      left: P(`Wall L${i}`, slab, tileMat), right: P(`Wall R${i}`, slab, tileMat),
+      left: P(`Wall L${i}`, slab, tileMat), right: P(`Wall R${i}`, slab, tileMat), bore: P(`Bore ${i}`, boreGeo, tileMat),
       ceiling: P(`Ceiling ${i}`, slab, ceilingMat), floor: P(`Floor ${i}`, slab, poolFloorMat),
       water: P(`Water ${i}`, slab, waterMat()),
       caustA: P(`Caustic ${i}a`, causticSheet, causticA), caustB: P(`Caustic ${i}b`, causticSheet, causticB),
@@ -145,6 +148,8 @@ export function createRide(canvas, state, sector, events, opts = {}) {
     // The Poolrooms grammar on the route: a colonnade along the walls of the wide rooms, a tiled hoop over the mouth.
     columns: Array.from({ length: 8 }, (_, i) => P(`Room column ${i}`, cylinder(28, 0, 1), tileMat)),
     arch: P('Room arch', torus(0.14, 48, 12), tileMat),
+    // A slide tube crossing high over the room, wall to wall, painted in one of the lore's colours.
+    overpass: P('Room slide', cylinder(16, 0, 1), { color: [0.25, 0.55, 0.7], metallic: 0.1, roughness: 0.35, emission: 0.02 }),
     gates: [0, 1].map((i) => P(`Gate ${i}`, slab, { color: [0.3, 0.32, 0.3], metallic: 0.8, roughness: 0.35 })),
     arrows: [0, 1].map((i) => ({
       shaft: P(`Arrow shaft ${i}`, slab, glow([1, 0.7, 0.2], 3)),
@@ -3193,7 +3198,7 @@ export function createRide(canvas, state, sector, events, opts = {}) {
 
   const TWIN_KEYS = ['glass', 'farWater', 'farWall', 'post'];
   const HALL_KEYS = ['deckL', 'deckR', 'chairL', 'chairR', 'backL', 'backR', 'upperWin', 'slide', 'bigWin', 'farRaft', 'marker', 'rules'];
-  const SEG_KEYS = ['bandL', 'bandR', 'left', 'right', 'ceiling', 'floor', 'water', 'caustA', 'caustB', 'belt', 'lamp', 'rib', 'winL', 'winR', 'figure', 'debris', ...HALL_KEYS, ...TWIN_KEYS];
+  const SEG_KEYS = ['bore', 'bandL', 'bandR', 'left', 'right', 'ceiling', 'floor', 'water', 'caustA', 'caustB', 'belt', 'lamp', 'rib', 'winL', 'winR', 'figure', 'debris', ...HALL_KEYS, ...TWIN_KEYS];
   function placeSegments() {
     for (const seg of segments) {
       while (seg.s + SEG < s - SEG) seg.s += SEGMENTS * SEG;
@@ -3213,24 +3218,31 @@ export function createRide(canvas, state, sector, events, opts = {}) {
       const half = sec.half, H = open ? 1.1 : sec.height;
       const n = Math.floor(seg.s / SEG);
       const L = SEG + 0.9;
-      put(seg.left, -(half + 0.3), H / 2 - 0.6, 0.6, H + 1.2, L);
-      if (sec.parallel) {
+      // A round section is one tiled bore: the circle meets the water at both edges and the crown at the section's height.
+      const bore = sec.round && !open && !sec.parallel ? boreCircle(half, H) : null;
+      if (bore) {
+        put(seg.bore, 0, bore.c, bore.r, bore.r, L);
+        hide(seg.left); hide(seg.right); hide(seg.glass); hide(seg.farWater); hide(seg.farWall);
+      } else hide(seg.bore);
+      if (bore) { /* walls are the bore */ } else if (sec.parallel) {
+        put(seg.left, -(half + 0.3), H / 2 - 0.6, 0.6, H + 1.2, L);
         // A glass partition (with gaps to shoot through) and the crew's channel beyond it.
         hide(seg.right);
         if (n % 3 !== 0) put(seg.glass, half + 0.1, H / 2 - 0.6, 0.12, H + 1.2, L); else hide(seg.glass);
         put(seg.farWater, half + 4.4, -0.01, 8, 0.02, L);
         put(seg.farWall, half + 8.7, H / 2 - 0.6, 0.6, H + 1.2, L);
       } else {
+        put(seg.left, -(half + 0.3), H / 2 - 0.6, 0.6, H + 1.2, L);
         put(seg.right, half + 0.3, H / 2 - 0.6, 0.6, H + 1.2, L);
         hide(seg.glass); hide(seg.farWater); hide(seg.farWall);
       }
-      if (!open && !sec.hall) {
+      if (!open && !sec.hall && !bore) {
         const wrong = hash(n + 0.5) > 0.94 ? 0.7 : 0; // a band continuing at the wrong height
         put(seg.bandL, -(half + 0.005), 0.95 + wrong, 0.02, 0.16, L);
         if (sec.parallel) hide(seg.bandR); else put(seg.bandR, half + 0.005, 0.95, 0.02, 0.16, L);
       } else { hide(seg.bandL); hide(seg.bandR); }
       if (sec.aqueduct && n % 2 === 0) put(seg.post, -(half + 0.3), -6, 0.3, 12, 0.3); else hide(seg.post);
-      if (open) hide(seg.ceiling);
+      if (open || bore) hide(seg.ceiling);
       else put(seg.ceiling, 0, H + 0.3, half * 2 + 1.8, 0.6, L);
       put(seg.floor, 0, sec.shallow ? -0.75 : -0.9, half * 2 + 1.2, 0.6, L);
       if (sec.belt) {
@@ -3256,7 +3268,8 @@ export function createRide(canvas, state, sector, events, opts = {}) {
         seg.flickerDark = lightsOut(seg.s);
         seg.lampPos = add(add(B.a.p, scale(B.right, -(half + 0.3))), scale(B.y, 1.6));
       } else if (lampOn) {
-        put(seg.lamp, 0, H - 0.02, 1.5, 0.06, 0.5);
+        // In a bore the tube hangs a little below the crown so its ends stay out of the curve.
+        put(seg.lamp, 0, bore ? H - 0.2 : H - 0.02, bore ? 1.1 : 1.5, 0.06, 0.5);
         const f = hash(n);
         // Failing tubes stutter in stretches (render/noise.js): a flicker section's are badly gone, a few others start to go.
         const flick = sec.lamps === 'flicker' ? tubeFlicker(time, f * 100 + n, 0.85) : f > 0.85 ? tubeFlicker(time, f * 100 + n, 0.35) : 1;
@@ -3268,7 +3281,8 @@ export function createRide(canvas, state, sector, events, opts = {}) {
         hide(seg.lamp);
         seg.flickerDark = !sec.sky;
       }
-      if (sec.ribs) writeBasis(seg.rib.matrix, add(B.a.p, scale(B.y, H / 2 - 0.4)), B.xL, B.y, B.z, half + 0.15, H / 2 + 0.55, 1);
+      if (sec.ribs && bore) writeBasis(seg.rib.matrix, add(B.a.p, scale(B.y, bore.c)), B.xL, B.y, B.z, bore.r - 0.04, bore.r - 0.04, 1);
+      else if (sec.ribs) writeBasis(seg.rib.matrix, add(B.a.p, scale(B.y, H / 2 - 0.4)), B.xL, B.y, B.z, half + 0.15, H / 2 + 0.55, 1);
       else hide(seg.rib);
       if (sec.lockers) {
         // Locker banks that go on further than the building should allow.
@@ -3333,7 +3347,7 @@ export function createRide(canvas, state, sector, events, opts = {}) {
     } else { hide(seg.bigWin); hide(seg.farRaft); }
   }
 
-  const roomParts = () => [...room.columns, room.arch, room.floor, room.water, room.ceiling, room.wallL, room.wallR, room.back1, room.back2, room.front1, room.front2, room.front3, ...room.lamps, ...room.gates, ...room.arrows.flatMap((a) => [a.shaft, a.headA, a.headB]), ...room.stub.flatMap((x) => [x.left, x.right, x.ceiling, x.water]), room.platform, room.tether, room.beacon, room.lampPost, room.figure, room.door, room.doorFrame];
+  const roomParts = () => [...room.columns, room.arch, room.overpass, room.floor, room.water, room.ceiling, room.wallL, room.wallR, room.back1, room.back2, room.front1, room.front2, room.front3, ...room.lamps, ...room.gates, ...room.arrows.flatMap((a) => [a.shaft, a.headA, a.headB]), ...room.stub.flatMap((x) => [x.left, x.right, x.ceiling, x.water]), room.platform, room.tether, room.beacon, room.lampPost, room.figure, room.door, room.doorFrame];
   function placeRoom(r) {
     for (const set of roomSigns.values()) {
       for (const ex of set.exits || []) hide(ex);
@@ -3364,7 +3378,16 @@ export function createRide(canvas, state, sector, events, opts = {}) {
     room.columns.forEach((c, i) => { const k = colonnade[i]; if (k) put(c, k.u, k.v, Ht / 2 - 0.3, k.r, Ht + 0.6, k.r); else hide(c); });
     const aR = p.sky ? 0 : archRadius(inHalf, Ht);
     if (aR) writeBasis(room.arch.matrix, F.at(0.05, 0, 0), F.right, UP, F.dir, aR, aR, 1.6); else hide(room.arch);
-    lastScenery = { columns: colonnade.length, arch: aR };
+    const over = planOverpass({ length: L, half: Hf, height: Ht, sky: !!p.sky });
+    let overColour = null;
+    if (over) {
+      overColour = SLIDE_COLOURS[(sector.index + p.id) % SLIDE_COLOURS.length];
+      // Glossy plastic catching what light there is: a little of its own colour, so it reads against a dark ceiling.
+      room.overpass.material.color = room.overpass.material.emissiveColor = linear(SLIDE_TINT[overColour]);
+      room.overpass.material.emission = lightsOut(r.s0) ? 0.02 : 0.35;
+      writeSegment(room.overpass.matrix, F.at(...over.a), F.at(...over.b), over.r);
+    } else hide(room.overpass);
+    lastScenery = { columns: colonnade.length, arch: aR, overpass: overColour };
     const signs = roomSigns.get(p.id) || {};
     const toRaft = scale(F.dir, -1);
     if (p.type === 'pool') {

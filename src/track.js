@@ -8,14 +8,14 @@ export const STEP = 0.5; // metres between centre-line samples
 export const PRESETS = {
   channel: { length: 80, speed: 8.5, half: 3.2, height: 5, wiggle: 0.35, cycles: 1, lamps: 'normal', label: 'CHANNEL' },
   lazy: { length: 110, speed: 5.2, half: 4.4, height: 5.8, wiggle: 0.45, cycles: 1, lamps: 'bright', label: 'LAZY CHANNEL', calm: true },
-  flume: { length: 75, speed: 12.5, half: 2.3, height: 3.6, wiggle: 0.7, cycles: 1.5, climb: -7, lamps: 'normal', brake: true, label: 'FAST FLUME' },
+  flume: { length: 75, speed: 12.5, half: 2.3, height: 3.6, wiggle: 0.7, cycles: 1.5, climb: -7, lamps: 'normal', brake: true, round: true, label: 'FAST FLUME' },
   lift: { length: 64, speed: 2.4, half: 2.7, height: 4.6, wiggle: 0, climb: 18, lamps: 'sparse', belt: true, windows: true, label: 'RAFT LIFT' },
-  tube: { length: 72, speed: 9, half: 1.9, height: 3, wiggle: 0.5, cycles: 1.2, lamps: 'dark', brake: true, filter: true, ribs: true, muffle: true, label: 'PRESSURE TUBE' },
+  tube: { length: 72, speed: 9, half: 1.9, height: 3, wiggle: 0.5, cycles: 1.2, lamps: 'dark', brake: true, filter: true, ribs: true, muffle: true, round: true, label: 'PRESSURE TUBE' },
   overflow: { length: 85, speed: 7.5, half: 3.4, height: 4.2, wiggle: 0.55, cycles: 1, lamps: 'flicker', shallow: true, filter: true, debris: true, label: 'OVERFLOW' },
   loop: { length: 60, speed: 6, half: 3.4, height: 5, wiggle: 0, lamps: 'normal', label: 'LOCKER ROOM PASSAGE', lockers: true },
   launch: { length: 26, speed: 11, half: 2.6, height: 3, wiggle: 0, climb: 7.5, lamps: 'none', label: 'LAUNCH', open: true },
   aqueduct: { length: 95, speed: 8.5, half: 2.4, height: 3, wiggle: 0.35, cycles: 1, lamps: 'posts', label: 'SERVICE AQUEDUCT', open: true, aqueduct: true },
-  descent: { length: 40, speed: 11, half: 2.4, height: 3.4, wiggle: 0.2, climb: -7.5, lamps: 'normal', label: 'DESCENT CHUTE', brake: true },
+  descent: { length: 40, speed: 11, half: 2.4, height: 3.4, wiggle: 0.2, climb: -7.5, lamps: 'normal', round: true, label: 'DESCENT CHUTE', brake: true },
   parallel: { length: 115, speed: 6.5, half: 3.2, height: 5, wiggle: 0.2, cycles: 0.5, lamps: 'normal', label: 'TWIN CHANNEL', parallel: true },
   // Still water: the raft barely moves on its own. Paddle (or let the crew paddle while you shoot).
   reservoir: { length: 130, speed: 0.7, half: 7.5, height: 9, wiggle: 0.15, cycles: 0.5, lamps: 'sparse', label: 'BLUE RESERVOIR', calm: true, paddle: true, reservoir: true },

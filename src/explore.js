@@ -62,7 +62,7 @@ import { chooseClosure } from './ai/corridor.js';
 import { planDrains, serviceRuns, serviceSpace } from './architecture.js';
 import { tickChapter, allows as chapterAllows, floorAfter } from './chapterbeats.js';
 import { reservation, sevenMark, CREW_ON_BOARD, crewOnMark } from './expected.js';
-import { zoneOf, planSlide, SLIDE_RULE, SLIDE_NAME, DEAD_END_HURT } from './rides.js';
+import { zoneOf, planSlide, SLIDE_RULE, SLIDE_NAME, DEAD_END_HURT, SLIDE_TINT } from './rides.js';
 import { SMILER, smilerStep, smilerMay, PARTYGOER, PARTY_LINES, partyStep, partyShot, partyHere, LORE_RULE } from './ai/lore.js';
 import { RING_TIMES, ringSpot, mayHappen as wrongWaterMay } from './ai/wrongwater.js';
 import { lightFor, isFailing } from './render/lightstyle.js';
@@ -840,7 +840,6 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
   // A slide mouth built into one wall, its tube climbing to the ceiling. No sign says where it goes; its colour does,
   // as the Poolrooms lore has it. What waits at the landing (balloons for a party room, grins in the dark) is made now
   // and hidden until someone rides.
-  const SLIDE_TINT = { blue: '#3f8fb3', yellow: '#d6b13c', red: '#b8483f', pink: '#d98aa8', black: '#0b0d0e', blackwhite: '#101214', loop: '#e6e3d8' };
   const slide = (() => {
     const p = planSlide(grid.map((r) => r.join('')), sector.index);
     if (!p) return null;

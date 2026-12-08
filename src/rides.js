@@ -46,6 +46,8 @@ export function zoneOf(id) {
 /** The slide colours, in the order the attractions meet them. */
 export const SLIDE_COLOURS = ['blue', 'yellow', 'red', 'black', 'blackwhite', 'loop', 'pink'];
 /** The first attraction (by index) with a slide. The first teaches the park; the second hides something in it. */
+/** The paint of each colour, shared by the dock slide mouths and the slide tubes that cross the big rooms on the raft. */
+export const SLIDE_TINT = { blue: '#3f8fb3', yellow: '#d6b13c', red: '#b8483f', pink: '#d98aa8', black: '#0b0d0e', blackwhite: '#101214', loop: '#e6e3d8' };
 export const SLIDES_FROM = 1;
 /** What each colour does, by the lore: where it lets you out. */
 export const SLIDE_KIND = { blue: 'safe', yellow: 'reset', red: 'party', pink: 'party', black: 'dark', blackwhite: 'deadend', loop: 'loop' };

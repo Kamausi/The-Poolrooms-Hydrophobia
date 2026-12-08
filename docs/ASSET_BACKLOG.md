@@ -30,7 +30,7 @@ From this environment: Poly Haven (models and textures, CC0), ambientCG (materia
 | Missing / broken tile decals | P1 | SOURCE/custom | Not built |
 | Walls, floors, ceilings | P0 | CUSTOM | Primitive slabs on the cell grid with tile materials; generated stained ceiling tile |
 | Round columns, nested arches | P0 | CUSTOM | Primitive (`src/poolrooms.js` placement, tested) |
-| Square columns, curved walls, curved pool edges, circular tunnels | P1 | CUSTOM | Circular tunnels on the raft route are primitive; the rest not built |
+| Square columns, curved walls, curved pool edges, circular tunnels | P1 | CUSTOM | Circular tunnels on the raft route: the tube, flume and descent are one generated open bore in the wall tile (`boreGeometry`); square columns, curved walls and curved pool edges not built |
 | Stairs, ramps, ledges, raised galleries | P0 | CUSTOM | Primitive (gallery with parapet and rail; ramps on the raft route) |
 | Balconies, bridges, impossible transitions, voids, Main Drain | P1–P2 | CUSTOM | Not built |
 
@@ -48,7 +48,7 @@ From this environment: Poly Haven (models and textures, CC0), ambientCG (materia
 
 ## 3. Water-slide kit (CUSTOM)
 
-All P0–P2 pieces: **Primitive / procedural**. The raft rides a track built from data (`src/track.js`, `src/plans.js`) as channels, drops, ramps, branches and tubes. No dedicated flume, bowl, transparent tube or support meshes yet. This is the largest custom gap after the characters.
+All P0–P2 pieces: **Primitive / procedural**. The raft rides a track built from data (`src/track.js`, `src/plans.js`) as channels, drops, ramps, branches and tubes. The round tunnel stretches are a generated open bore, and a primitive cylinder painted in a lore colour crosses each big room overhead as a slide tube (`planOverpass`). No dedicated flume, bowl, transparent tube or support meshes yet. This is the largest custom gap after the characters.
 
 ## 4. Raft (CUSTOM P0)
 

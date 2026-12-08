@@ -124,3 +124,51 @@ export function archRadius(mouthHalf, ceiling) {
   const r = mouthHalf + 0.55;
   return r <= ceiling - 0.15 ? r : 0;
 }
+
+/**
+ * A round tiled bore for a tunnel stretch: the circle that meets the water at both channel edges (±half, 0) and
+ * touches the crown at `height`. Returns the centre's height above the water and the radius. A bore lower than its
+ * width sits on its centre line (a half pipe).
+ */
+export function boreCircle(half, height) {
+  const c = Math.max(0, (height * height - half * half) / (2 * height));
+  return { c, r: Math.max(height - c, half) };
+}
+
+/**
+ * The bore as geometry: an open cylinder of radius 1 along z from -0.5 to 0.5, no caps (you look down it), faces
+ * and normals turned inward so it is seen from inside. Tiles come from the material's box mapping, so the UVs only
+ * run once round and once along.
+ */
+export function boreGeometry(segments = 40) {
+  const n = segments + 1;
+  const positions = new Float32Array(n * 2 * 3), normals = new Float32Array(n * 2 * 3), uvs = new Float32Array(n * 2 * 2);
+  for (let i = 0; i < n; i++) {
+    const a = (i / segments) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a);
+    for (let k = 0; k < 2; k++) {
+      const j = i * 2 + k;
+      positions.set([x, y, k - 0.5], j * 3);
+      normals.set([-x, -y, 0], j * 3);
+      uvs.set([i / segments, k], j * 2);
+    }
+  }
+  const indices = new Uint32Array(segments * 6);
+  for (let i = 0; i < segments; i++) {
+    const a0 = i * 2, a1 = a0 + 1, b0 = a0 + 2, b1 = a0 + 3;
+    indices.set([a0, a1, b1, a0, b1, b0], i * 6);
+  }
+  return { positions, normals, uvs, indices };
+}
+
+/**
+ * A slide tube crossing a big room overhead, wall to wall, falling as it goes: the Poolrooms' slides run through
+ * impossible architecture and come out of nowhere. Room coordinates: u along the route from the mouth, v across
+ * (negative left), h above the water. Null when the room is open to the sky, too narrow, or too low to keep the
+ * tube clear of the raft (its underside stays at least `clear` metres over the water).
+ */
+export function planOverpass({ length, half, height, sky = false, r = 0.45, clear = 3.6 }) {
+  if (sky || half < 5 || length < 20) return null;
+  const hi = height - 1, lo = height - 2.2;
+  if (lo - r < clear) return null;
+  return { a: [length * 0.3, -(half + 0.5), hi], b: [length * 0.75, half + 0.5, lo], r };
+}
