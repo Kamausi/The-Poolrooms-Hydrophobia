@@ -20,12 +20,19 @@
 // really clouds the water for twenty seconds, and nothing in it can take hold of anyone while it lasts; a false one
 // doses nothing and keeps you on the dry tiles, where something is waiting.
 //
+// With a crewmate on foot with you it can call a buddy check, as a real pool does: "stand with your buddy until the
+// count is complete". An honest check really counts you in pairs, and standing with a crewmate through it steadies you
+// (Drift falls: company is the cure for the water's peace). A false one counts a guest who is not there, and doing as
+// it says keeps you standing still while that one comes.
+//
 // Rules: never false in the first attraction (it teaches that the Attendant is usually right), never two false in a
 // row, and ignoring an instruction, honest or not, costs nothing. Pure and unit-tested.
 
 export const DIRECTIVE_KINDS = ['wait', 'proceed'];
 /** How long you have to get out of the water when a dose is announced, before staying in counts as ignoring it. */
 export const DOSE_GRACE = 5;
+/** A buddy check: how long you must stand with a crewmate, how close counts as with them, and how long it gives you. */
+export const BUDDY = { hold: 3, reach: 2.5, window: 12, steady: 8 };
 /** Near the raft the Attendant can also close the boarding gate (an honest closure really holds it shut). */
 export const GATE_SECONDS = 20;
 
@@ -55,10 +62,10 @@ export function placeName(dx, dz) {
  * one was a lie; `place` is { name, pos } for a proceed instruction (null when there is nowhere suitable).
  * Returns { kind, lie, count, text, pos?, seconds }.
  */
-export function chooseDirective({ trust = 0, lastFalse = false, sectorIndex = 0, guests = 1, place = null, area = 'the gallery', random = Math.random, kind: wantKind = null, lie: wantLie = null, nearExit = false, door = null, water = false }) {
+export function chooseDirective({ trust = 0, lastFalse = false, sectorIndex = 0, guests = 1, place = null, area = 'the gallery', random = Math.random, kind: wantKind = null, lie: wantLie = null, nearExit = false, door = null, water = false, buddy = false }) {
   // `door` is { name } for a door you have opened that is near you; the Attendant may lock it.
   // `water`: there is water near you; the Attendant may dose it.
-  const kinds = nearExit ? ['gate'] : [...(place ? DIRECTIVE_KINDS : ['wait']), ...(door ? ['lock'] : []), ...(water ? ['dose'] : [])];
+  const kinds = nearExit ? ['gate'] : [...(place ? DIRECTIVE_KINDS : ['wait']), ...(door ? ['lock'] : []), ...(water ? ['dose'] : []), ...(buddy ? ['buddy'] : [])];
   const pickKind = kinds[Math.floor(random() * kinds.length)];
   const kind = wantKind && kinds.includes(wantKind) ? wantKind : pickKind; // `kind` and `lie` force a choice (tests, ?debug)
   const canLie = sectorIndex > 0 && !lastFalse && trust >= TRUST_BEFORE_LIE;
@@ -80,6 +87,10 @@ export function chooseDirective({ trust = 0, lastFalse = false, sectorIndex = 0,
     return { kind, lie, count, seconds: GATE_SECONDS, grace: DOSE_GRACE,
       text: `${who}, please leave the water. The pools are being dosed for twenty seconds.` };
   }
+  if (kind === 'buddy') {
+    return { kind, lie, count, seconds: BUDDY.hold, window: BUDDY.window,
+      text: `Buddy check. ${who}, please stand with your buddy until the count is complete.` };
+  }
   if (kind === 'wait') {
     return { kind, lie, count, seconds: 10, window: 16,
       text: `${who}, please remain where you are while ${area} is serviced. Thank you for your patience.` };
@@ -97,6 +108,8 @@ export function judge(d, { held = 0, t = 0, moved = false, distance = Infinity, 
   // A lock likewise: walking through the door it said was locked is not doing as told.
   // A dose likewise: staying in, or going back into, the water it is dosing is not doing as told.
   if (d.kind === 'gate' || d.kind === 'lock' || d.kind === 'dose') return tried ? 'ignored' : t >= d.seconds ? 'complied' : null;
+  // A buddy check: standing with a crewmate long enough is doing as told; not pairing up in time is not.
+  if (d.kind === 'buddy') return held >= d.seconds ? 'complied' : t > d.window ? 'ignored' : null;
   if (d.kind === 'wait') {
     if (held >= d.seconds) return 'complied';
     if (moved || t > d.window) return 'ignored';

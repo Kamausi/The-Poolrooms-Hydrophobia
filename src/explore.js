@@ -68,7 +68,7 @@ import { RING_TIMES, ringSpot, mayHappen as wrongWaterMay } from './ai/wrongwate
 import { lightFor, isFailing } from './render/lightstyle.js';
 import { noteClaim, noteReading } from './fieldnotes.js';
 import { reflectionMode, delayedPose, trimHistory, turnUnder, tiltFor, LAG_SECONDS, SEE_RANGE, LEFT_BEHIND } from './ai/reflection.js';
-import { chooseDirective, judge as judgeDirective, nextTrust, placeName, createLearning } from './ai/attendant.js';
+import { chooseDirective, judge as judgeDirective, BUDDY, countWord, nextTrust, placeName, createLearning } from './ai/attendant.js';
 import { plan as planFinds, collect as collectFind, headcountLine } from './collectibles.js';
 import { planColumns, pushOutOfColumns, columnBlocks, planArches } from './poolrooms.js';
 import { showModal, hideModal } from './ui.js';
@@ -2015,6 +2015,8 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     return open.find((o) => { const c = center(o.x, o.z), dd = Math.hypot(c[0] - player.pos[0], c[2] - player.pos[2]);
       return dd < 14 && Math.abs(o.x - px) + Math.abs(o.z - pz) > 1; }) || null;
   }
+  /** The crewmate you are standing with for a buddy check (present, remembered, within `reach`), or null. */
+  const buddyOf = (reach = BUDDY.reach) => followers.find((f) => !f.gone && f.pos && !(state.forgotten || []).includes(f.id) && Math.hypot(f.pos[0] - player.pos[0], f.pos[2] - player.pos[2]) < reach) || null;
   function issueDirective(force = {}) {
     const near = floorCells.filter(([x, z]) => { const c = center(x, z); const dd = Math.hypot(c[0] - player.pos[0], c[2] - player.pos[2]); return dd > 10 && dd < 24; });
     const cell = near.length ? near[Math.floor(random() * near.length)] : null;
@@ -2023,7 +2025,8 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     const doorCell = openDoorNear();
     const door = doorCell && { name: doorCell.name };
     const water = floorCells.length && [...Array(9)].some((_, i) => isWater(...cellOf(player.pos[0] + ((i % 3) - 1) * 6, player.pos[2] + (Math.floor(i / 3) - 1) * 6)));
-    const d = chooseDirective({ trust: attendantAI.trust, lastFalse: attendantAI.lastFalse, sectorIndex: sector.index, guests: guestsHere(), place, area: 'this hall', random, kind: force.kind ?? null, lie: force.lie ?? (state.custom?.chapter && !chapterAllows(state.chapterBeat).lies ? false : null), nearExit, door, water });
+    const buddy = !!buddyOf(Infinity);
+    const d = chooseDirective({ trust: attendantAI.trust, lastFalse: attendantAI.lastFalse, sectorIndex: sector.index, guests: guestsHere(), place, area: 'this hall', random, kind: force.kind ?? null, lie: force.lie ?? (state.custom?.chapter && !chapterAllows(state.chapterBeat).lies ? false : null), nearExit, door, water, buddy });
     attendantAI.tried = false;
     // An honest closure really holds the gate; a false one leaves it open (the boarding prompt says so).
     attendantAI.gateT = d.kind === 'gate' && !d.lie ? d.seconds : 0;
@@ -2095,6 +2098,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     A.t += dt;
     const near = Math.hypot(player.pos[0] - A.at[0], player.pos[2] - A.at[2]) < 2.5;
     if (d.kind === 'wait' && near) A.held += dt;
+    if (d.kind === 'buddy' && buddyOf()) A.held += dt;
     const outcome = judgeDirective(d, { tried: A.tried, held: A.held, t: A.t, moved: d.kind === 'wait' && !near, distance: d.pos ? Math.hypot(player.pos[0] - d.pos[0], player.pos[2] - d.pos[2]) : Infinity });
     if (!outcome) return;
     if (outcome === 'complied' && d.lie) {
@@ -2110,6 +2114,16 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
         const c = dry.length ? center(...dry[Math.floor(random() * dry.length)]) : null;
         if (c && spawnBloom([c[0], 1.2, c[2]])) hud.caption('[the water never clouded. Something was waiting on the dry tiles]');
         else { if (!fomen && lamps.some((l) => !l.broken && distance(l.pos, player.pos) < 22)) startFomen('lights'); hud.caption('[the water never clouded. The lights over the dry floor go out]'); }
+      } else if (d.kind === 'buddy') {
+        // It counted a guest who is not one of you, and kept you standing still while that one came.
+        const fwd = forwardVec();
+        const ring = find('.').map(([x, z]) => center(x, z)).filter((c) => { const l = Math.hypot(c[0] - player.pos[0], c[2] - player.pos[2]); return l > 3 && l < 14; });
+        const back = ring.filter((c) => { const v = [c[0] - player.pos[0], c[2] - player.pos[2]]; return (v[0] * fwd[0] + v[1] * fwd[2]) / Math.hypot(...v) < -0.3; });
+        const pool = back.length ? back : ring; // behind you if there is floor there, else somewhere near
+        const c = pool.length ? pool[Math.floor(random() * pool.length)] : null;
+        const extra = d.count > guestsHere();
+        if (c && spawnBloom([c[0], 1.2, c[2]])) hud.caption(extra ? '[it counted one more of you than there are. The one it counted is behind you]' : '[it counted one fewer of you. Something has taken a place in the line, behind you]');
+        else { if (!fomen && lamps.some((l) => !l.broken && distance(l.pos, player.pos) < 22)) startFomen('lights'); hud.caption('[the count was wrong. The lights over the line go out]'); }
       } else if (d.kind === 'wait') {
         if (!fomen && lamps.some((l) => !l.broken && distance(l.pos, player.pos) < 22)) startFomen('lights');
         else { hud.caption('[the lights in this hall go out, then come back on]'); director.omen(0.3, 10); }
@@ -2121,12 +2135,17 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
         hud.caption('[nobody from the staff. The lights over the gallery go out, one by one]');
       }
       events.facility?.('attendant-lie-followed');
+    } else if (outcome === 'complied' && d.kind === 'buddy') {
+      // An honest count, with a crewmate at your side: the water's peace loosens its hold.
+      state.drift = Math.max(0, state.drift - BUDDY.steady);
+      hud.say('THE ATTENDANT', `Thank you. ${countWord(d.count)[0].toUpperCase()}${countWord(d.count).slice(1)} ${d.count === 1 ? 'guest' : 'guests'}, all accounted for.`, 'attendant');
     } else if (outcome === 'complied') {
       hud.say('THE ATTENDANT', d.kind === 'gate' ? 'Thank you. The boarding gate is open.' : d.kind === 'dose' ? 'Thank you. The pools are open.' : d.kind === 'lock' ? `Thank you. The ${d.door} is open.` : 'Thank you.', 'attendant');
     } else if (d.lie) {
       A.caught++;
       if (d.kind === 'lock') hud.caption(`[you walk through the ${d.door}. It was never locked]`);
       if (d.kind === 'dose') hud.caption('[you are in the water. It is as clear as it was. Nothing was dosed]');
+      if (d.kind === 'buddy') hud.caption(`[you did not pair up. It had counted ${countWord(d.count)} of you anyway]`);
       hud.say('THE ATTENDANT', 'Thank you for your patience.', 'attendant'); // it carries on as if you had
     }
     A.trust = d.lie ? 0 : nextTrust(A.trust, outcome);

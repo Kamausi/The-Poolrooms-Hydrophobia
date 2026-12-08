@@ -212,6 +212,35 @@ const { open, check, finish, BASE } = require('./lib.cjs');
   check('staying in the water after the grace is ignoring it, and costs nothing else', !ds.none && ds.stayed.outcome === 'ignored' && !ds.stayed.d, JSON.stringify(ds.stayed));
   check('a false dose miscounts the guests, doses nothing, and keeping to the dry tiles finds something there; the notes keep it', !ds.none && ds.lie.lie && ds.lie.count !== ds.lie.guests && ds.lie.doseT === 0 && ds.lie.outcome === 'complied' && /never clouded/.test(ds.lie.caption) && ds.noted === 'dose', JSON.stringify(ds.lie));
 
+  // The buddy check (ai/attendant.js): with a crewmate on foot it asks the guests to stand with their buddy. An honest
+  // one counts you right, and standing with a crewmate through it steadies you (Drift falls); a false one counts a guest
+  // who is not there, and doing as told is followed by that one, behind you. Not pairing up costs nothing.
+  const bd = await page.evaluate(() => { const u = window.__underflow;
+    u.beginSector(2); u.startRide(); u.startExplore(); u.setState({ health: 1e6, drift: 40 }); u.sim(2);
+    const E = window.__explore, A = E.attendant;
+    const f = E.followers.find((x) => !x.gone && x.pos);
+    if (!f) return { none: true };
+    E.blooms.forEach((b) => { b.active = false; });
+    const pin = () => { f.pos[0] = E.player.pos[0] + 1.2; f.pos[2] = E.player.pos[2]; };
+    const out = {};
+    A.cool = 1e9;
+    let d = E.issueDirective({ kind: 'buddy', lie: false });
+    for (let k = 0; k < 120 && A.d; k++) { pin(); u.sim(1); }
+    out.honest = { kind: d.kind, count: d.count, guests: E.guestsHere(), outcome: A.outcome, drift: u.state.drift };
+    // Not pairing up: ignored, nothing else.
+    d = E.issueDirective({ kind: 'buddy', lie: false });
+    for (let k = 0; k < 420 && A.d; k++) { E.followers.forEach((x, j) => { if (x.pos) { x.pos[0] = E.player.pos[0] + 12 + j * 2; x.pos[2] = E.player.pos[2]; } }); u.sim(1); }
+    out.apart = { outcome: A.outcome, blooms: E.blooms.filter((b) => b.active).length };
+    // False: it miscounts, and standing with your buddy is followed by something behind you.
+    const before = E.blooms.filter((b) => b.active).length;
+    d = E.issueDirective({ kind: 'buddy', lie: true });
+    for (let k = 0; k < 120 && A.d; k++) { pin(); u.sim(1); }
+    out.lie = { lie: d.lie, count: d.count, guests: E.guestsHere(), outcome: A.outcome, blooms: E.blooms.filter((b) => b.active).length - before, caption: document.getElementById('caption').textContent, noted: u.state.claims.at(-1).what };
+    return out; });
+  check('an honest buddy check counts you right; standing with a crewmate through it is doing as told and steadies you', !bd.none && bd.honest.kind === 'buddy' && bd.honest.count === bd.honest.guests && bd.honest.outcome === 'complied' && bd.honest.drift <= 32.5, JSON.stringify(bd));
+  check('not pairing up is ignoring it, and costs nothing', !bd.none && bd.apart.outcome === 'ignored' && bd.apart.blooms === 0, JSON.stringify(bd.apart));
+  check('a false buddy check miscounts, and doing as told brings the one it counted, behind you; the notes keep it', !bd.none && bd.lie.lie && bd.lie.count !== bd.lie.guests && bd.lie.outcome === 'complied' && bd.lie.blooms === 1 && bd.lie.noted === 'buddy', JSON.stringify(bd.lie));
+
   // On foot the head of water stands the dock's ordinary water higher or lower (flow.js surfaceOffset).
   const lift = await page.evaluate(() => { const u = window.__underflow;
     const at = (mods) => { u.beginSector(1); Object.assign(u.state, { drained: {}, drainedBy: {}, pumps: {}, power: {}, routeMod: {}, landing: null }, mods(u.state.sectorKey)); u.startRide(); u.startExplore(); u.sim(1);

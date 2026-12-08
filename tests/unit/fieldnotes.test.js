@@ -9,6 +9,7 @@ describe('field notes', () => {
     expect(claimLine(notes[0])).toBe('THE WAVE HALL · "Three guests" · it asked you to wait · there were three of you');
     expect(claimLine(notes[1])).toBe('THE WAVE HALL · "Four guests" · it sent you somewhere · there were three of you');
     expect(claimLine({ sector: 'X', said: 2, actual: 1, what: 'lock' })).toMatch(/"Two guests" · it locked a door · you were alone$/);
+    expect(claimLine({ sector: 'X', said: 3, actual: 3, what: 'buddy' })).toMatch(/it called a buddy check/);
     expect(claimSummary(notes)).toEqual({ total: 2, off: 1 });
   });
   it('keep only the latest claims', () => {

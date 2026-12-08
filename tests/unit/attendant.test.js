@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chooseRoute, judgeRoute, GATE_SECONDS, placeName, chooseDirective, judge, nextTrust, wrongCount, createLearning, TRUST_BEFORE_LIE, LEARNED_AFTER, DOSE_GRACE } from '../../src/ai/attendant.js';
+import { chooseRoute, judgeRoute, GATE_SECONDS, placeName, chooseDirective, judge, nextTrust, wrongCount, createLearning, TRUST_BEFORE_LIE, LEARNED_AFTER, DOSE_GRACE, BUDDY } from '../../src/ai/attendant.js';
 import { rng } from '../../src/math.js';
 
 const place = { name: 'the north gallery', pos: [10, 0, 2] };
@@ -71,6 +71,17 @@ describe('attendant', () => {
     expect(judge(d, { t: GATE_SECONDS })).toBe('complied');
     expect(judge(d, { t: 8, tried: true })).toBe('ignored');
     const lie = chooseDirective({ random: () => 0.5, guests: 3, kind: 'dose', water: true, lie: true });
+    expect(lie.lie && lie.count !== 3).toBe(true);
+  });
+  it('with a crewmate present it can call a buddy check; standing with them through it is doing as told', () => {
+    expect(Array.from({ length: 60 }, (_, i) => chooseDirective({ random: () => (i % 10) / 10, guests: 3, place, buddy: true })).some((d) => d.kind === 'buddy')).toBe(true);
+    expect(Array.from({ length: 30 }, (_, i) => chooseDirective({ random: () => (i % 10) / 10, guests: 1, place })).some((d) => d.kind === 'buddy')).toBe(false);
+    const d = chooseDirective({ random: () => 0.5, guests: 3, kind: 'buddy', buddy: true });
+    expect(d.text).toMatch(/^Buddy check\. Three guests, please stand with your buddy/);
+    expect(judge(d, { held: 1, t: 4 })).toBeNull();
+    expect(judge(d, { held: BUDDY.hold, t: 5 })).toBe('complied');
+    expect(judge(d, { held: 1, t: BUDDY.window + 0.1 })).toBe('ignored');
+    const lie = chooseDirective({ random: () => 0.5, guests: 3, kind: 'buddy', buddy: true, lie: true });
     expect(lie.lie && lie.count !== 3).toBe(true);
   });
   it('names places by compass as the survey map draws them (north is up)', () => {
