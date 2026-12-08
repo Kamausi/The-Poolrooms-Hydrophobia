@@ -5,7 +5,8 @@ const { open, check, finish } = require('./lib.cjs');
   const out = [];
   for (let i = 0; i < 4; i++) {
     await page.evaluate((i) => { const u = window.__underflow; if (i === 0) u.startEndless(4242); u.beginSector(i); u.startRide(); u.setState({ health: 1e6 }); u.step(2); }, i);
-    await page.waitForTimeout(600);
+    // The worker builds the dock while you ride; wait for it (up to 10 s) rather than a fixed delay, since a cold or slow machine takes over a second.
+    await page.waitForFunction((i) => !!window.__underflow.state.genMaps?.[i], i, { timeout: 10000 }).catch(() => {});
     out.push(await page.evaluate((i) => { const u = window.__underflow; u.startExplore(); u.setState({ health: 1e6 }); u.step(20); const E = window.__explore, g = u.state.genMaps?.[i];
       return { i, endless: u.state.endless, ready: !!g, worker: g?.worker, fallback: g?.fallback, same: !!g && E.rows.join() === g.map.join(), docks: E.find('D').length }; }, i));
   }
