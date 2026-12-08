@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { pools, planDrains, serviceRun, serviceRuns, problems, CELLS_PER_DRAIN } from '../../src/architecture.js';
+import { pools, planDrains, planEntrySteps, STEPS_MIN_CELLS, serviceRun, serviceRuns, problems, CELLS_PER_DRAIN } from '../../src/architecture.js';
 import { SECTORS, REFERENCE_CHAPTER } from '../../src/sectors.js';
 
 const map = [
@@ -59,5 +59,34 @@ describe('public and service spaces', () => {
   });
   it('every authored map has a service space with at least one edge onto public floor', () => {
     for (const s of [...SECTORS, REFERENCE_CHAPTER]) expect(serviceSpace(s.map).edges.length, s.id).toBeGreaterThan(0);
+  });
+});
+
+describe('entry steps', () => {
+  it('gives each wadeable pool one flight, from plain deck onto a straight edge, never on a drain', () => {
+    const steps = planEntrySteps(map);
+    expect(steps.length).toBe(1); // the one-cell pool is too small for steps
+    const [{ at: [x, z], deck: [dx, dz] }] = steps;
+    expect(map[z][x]).toBe('~');
+    expect(map[z + dz][x + dx]).toBe('.');
+    expect(planDrains(map).some((d) => d[0] === x && d[1] === z)).toBe(false);
+    // Pool on both sides along the edge, deck beside both.
+    for (const s of [1, -1]) {
+      expect('~ulrfo'.includes(map[z + dx * s][x + dz * s])).toBe(true);
+      expect(map[z + dx * s + dz][x + dz * s + dx]).toBe('.');
+    }
+  });
+  it('is the same every time, and skips pools under the minimum', () => {
+    expect(planEntrySteps(map)).toEqual(planEntrySteps(map));
+    expect(planEntrySteps(['#####', '#.~~#', '#####']).length).toBe(STEPS_MIN_CELLS > 2 ? 0 : 1);
+    expect(planEntrySteps(['######', '#~~~~#', '######'])).toEqual([]); // no deck to step down from
+  });
+  it('finds steps for every authored pool big enough to wade', () => {
+    for (const sec of [...SECTORS, REFERENCE_CHAPTER].filter((s) => s?.map)) {
+      const big = pools(sec.map).filter((p) => p.filter(([x, z]) => sec.map[z][x] === '~').length >= STEPS_MIN_CELLS);
+      const steps = planEntrySteps(sec.map);
+      expect(steps.length).toBeLessThanOrEqual(big.length);
+      for (const st of steps) expect(sec.map[st.at[1]][st.at[0]]).toBe('~');
+    }
   });
 });

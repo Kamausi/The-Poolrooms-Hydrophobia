@@ -31,7 +31,7 @@ From this environment: Poly Haven (models and textures, CC0), ambientCG (materia
 | Walls, floors, ceilings | P0 | CUSTOM | Primitive slabs on the cell grid with tile materials; generated stained ceiling tile |
 | Round columns, nested arches | P0 | CUSTOM | Primitive (`src/poolrooms.js` placement, tested) |
 | Square columns, curved walls, curved pool edges, circular tunnels | P1 | CUSTOM | Circular tunnels on the raft route: the tube, flume and descent are one generated open bore in the wall tile (`boreGeometry`); square columns, curved walls and curved pool edges not built |
-| Stairs, ramps, ledges, raised galleries | P0 | CUSTOM | Primitive (gallery with parapet and rail; ramps on the raft route) |
+| Stairs, ramps, ledges, raised galleries | P0 | CUSTOM | Primitive (gallery with parapet and rail; ramps on the raft route; on foot, every pool of four or more wadeable cells has a flight of two tiled entry steps from the deck with a steel handrail either side, placed by `planEntrySteps` in `architecture.js`, built from shapes already in the scene so they add no batches, and you stand on the treads) |
 | Balconies, bridges, impossible transitions, voids, Main Drain | P1–P2 | CUSTOM | Not built |
 
 ## 2. Pool components
@@ -162,7 +162,7 @@ The Marco reflection and Drift effects are coded. There are no reflection-specif
 | 6 | Frosted / wired glass | Transmissive glass (transmission, IOR 1.52, faint green absorption) in the observation windows; no wire pattern |
 | 7 | Fluorescent fixtures | **Model** (CC0) |
 | 8 | Pool ladders | **Model** (generated) |
-| 9 | Handrails | Primitive |
+| 9 | Handrails | Primitive (gallery rail; entry-step rails) |
 | 10 | Drains / grates | **Model** (generated): the shower drain, main drains in the basin floor, overflow grates along every deck edge |
 | 11 | Pipes / valves / pumps | Valves **Model**; pipes and pumps primitive |
 | 12 | Electrical cabinet | **Model** (CC0) |

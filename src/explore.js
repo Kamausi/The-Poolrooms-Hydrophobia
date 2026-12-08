@@ -59,7 +59,7 @@ import { driftStage, sideWord, OPPOSITE, pickPassed } from './ai/driftfx.js';
 import { zoneAt, createZoneTracker } from './audio/zones.js';
 import { ventRoute, ventCells } from './audio/vents.js';
 import { chooseClosure } from './ai/corridor.js';
-import { planDrains, serviceRuns, serviceSpace } from './architecture.js';
+import { planDrains, planEntrySteps, serviceRuns, serviceSpace } from './architecture.js';
 import { tickChapter, allows as chapterAllows, floorAfter } from './chapterbeats.js';
 import { reservation, sevenMark, CREW_ON_BOARD, crewOnMark } from './expected.js';
 import { zoneOf, planSlide, SLIDE_RULE, SLIDE_NAME, DEAD_END_HURT, SLIDE_TINT } from './rides.js';
@@ -302,6 +302,40 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
       writeBasis(P(`Coping lip ${x},${z},${dx},${dz}`, copingLip, copingMat).matrix, add(edge, [-dx * 0.02, -0.005, -dz * 0.02]), into, along, [0, 1, 0], 0.045, CELL, 0.045);
     }
   }
+  // Entry steps (architecture.js): every pool big enough to wade has a flight of two tiled steps down from the deck
+  // on a straight stretch of edge, with a brushed-steel handrail either side curving from the deck into the water.
+  // Built from the slab and the coping's cylinder with the sector tile and plain steel: no new shapes or shaders, so no new batches.
+  const entrySteps = planEntrySteps(grid.map((r) => r.join('')));
+  const STEP_W = 2.2, STEP_D = 0.42, STEP_TOPS = [-0.2, -0.42];
+  // Polished steel without the anisotropic layer, so the rails ride in the coping lip's batch.
+  const railMat = { color: [0.78, 0.8, 0.79], metallic: 0.9, roughness: 0.28 };
+  for (const { at: [x, z], deck: [dx, dz] } of entrySteps) {
+    const c = center(x, z), along = [dz, 0, dx], into = [-dx, 0, -dz];
+    const edge = [c[0] + dx * CELL / 2, 0, c[2] + dz * CELL / 2];
+    STEP_TOPS.forEach((top, k) => {
+      const mid = add(edge, scale(into, STEP_D * (k + 0.5)));
+      // Each step stands on the pool floor, so its riser is the tile face you see from the water.
+      writeBasis(P(`Entry step ${x},${z}.${k}`, slab, tileMat).matrix, [mid[0], (top + POOL) / 2, mid[2]], into, [0, 1, 0], along, STEP_D, top - POOL, STEP_W);
+    });
+    for (const sg of [-1, 1]) {
+      const off = scale(along, sg * (STEP_W / 2 + 0.12));
+      const deckFoot = add(add(edge, off), scale(into, -0.55)), lowFoot = add(add(edge, off), scale(into, STEP_D * 2 - 0.1));
+      const deckTop = [deckFoot[0], 0.9, deckFoot[2]], lipTop = [edge[0] + off[0], 0.95, edge[2] + off[2]], lowTop = [lowFoot[0], STEP_TOPS[1] + 0.85, lowFoot[2]];
+      writeSegment(P(`Step rail post ${x},${z},${sg}`, copingLip, railMat).matrix, [deckFoot[0], 0, deckFoot[2]], deckTop, 0.024);
+      writeSegment(P(`Step rail ${x},${z},${sg}`, copingLip, railMat).matrix, deckTop, lipTop, 0.024);
+      writeSegment(P(`Step rail down ${x},${z},${sg}`, copingLip, railMat).matrix, lipTop, lowTop, 0.024);
+      writeSegment(P(`Step rail foot ${x},${z},${sg}`, copingLip, railMat).matrix, lowTop, [lowFoot[0], POOL, lowFoot[2]], 0.024);
+    }
+  }
+  /** The top of an entry step under a point, or -Infinity when there is none: you climb the steps, not wade through. */
+  const stepTop = (p) => {
+    for (const { at: [x, z], deck: [dx, dz] } of entrySteps) {
+      const c = center(x, z), into = (c[0] + dx * CELL / 2 - p[0]) * dx + (c[2] + dz * CELL / 2 - p[2]) * dz;
+      const side = Math.abs((p[0] - c[0]) * dz + (p[2] - c[2]) * dx);
+      if (into >= 0 && into < STEP_D * STEP_TOPS.length && side <= STEP_W / 2) return STEP_TOPS[Math.floor(into / STEP_D)];
+    }
+    return -Infinity;
+  };
   // Depth markings on pool walls. The Blacklight Pavilion's keypad code is painted here.
   const code = [1 + Math.floor(random() * 9), Math.floor(random() * 10), Math.floor(random() * 10)];
   const markings = find('n').map(([x, z], i) => {
@@ -1343,7 +1377,8 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
   } : null;
   // The ladders it inspects on its rounds. The last one was removed years ago: four mounting holes in the tile.
   if (lifeguard && (rules.lifeguard === 'run' || rules.lifeguard === 'swim')) {
-    const edge = find('.').filter(([x, z]) => DIRS.some(([dx, dz]) => at(x + dx, z + dz) === '~') && distance(center(x, z), lifeguard.base) > 5);
+    const stepDeck = new Set(entrySteps.map(({ at: [x, z], deck: [dx, dz] }) => `${x + dx},${z + dz}`));
+    const edge = find('.').filter(([x, z]) => DIRS.some(([dx, dz]) => at(x + dx, z + dz) === '~') && distance(center(x, z), lifeguard.base) > 5 && !stepDeck.has(`${x},${z}`));
     const picks = [];
     for (const c of edge) if (picks.every((q) => Math.abs(q[0] - c[0]) + Math.abs(q[1] - c[1]) >= 3) && picks.length < 3) picks.push(c);
     const steel = stainless;
@@ -2684,7 +2719,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
       if (dry && nowMoving && wetStrides > 0 && wetStepT <= 0) { wetStepT = 0.4; wetStrides -= 1; const f = forwardVec(); wet.add(footprint([player.pos[0], ft0 + 0.006, player.pos[2]], [f[0], f[2]], wetStrides), 0.17, time); }
       if (water) wetStrides = 0; }
     wasWater = water;
-    const ft = floorTop(pcx, pcz);
+    const ft = Math.max(floorTop(pcx, pcz), stepTop(player.pos));
     player.floor = damp(player.floor, ft > -1 ? ft : 0, 10, dt);
 
     // Looping doorways: step into one T, come out of its partner.
@@ -4637,7 +4672,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     for (let i = 0; i < (r.valves || 0); i++) { const v = pumpValves.find((x) => x.id === valveOrder[i]); if (v) v.open = true; }
     valveStep = r.valves || 0;
   }
-  if (import.meta.env.DEV) window.__explore = { get prompts() { return lastPrompts.map((p) => p[1]); }, corridor, closeCorridor, openCorridor, corridorCell, get closedCell() { return closedCell; }, closedWall, openCell, vents, ventHeard, heard, scanTick: (dt, eye, dir) => scanTick(dt, eye, dir), get acousticZone() { return acousticZone; }, zoneHere: (x, z) => zoneAt(x, z, { open: acousticOpen, water: isWater, openSky: !!rules.openSky }), get submerged() { return submerged; }, get lockCell() { return lockCell; }, openDoorNear, keypads, gates, openKeypad: () => { keypadOpen = true; }, get keypadOpen() { return keypadOpen; }, blockedAt: (x, z) => blocked(x, z), refl, selfFig, reflectionSpot, parts, camRig, takenCells, habits, falseDoor, showFalseDoor, wallParts, get time() { return time; }, signSeen, moved, placeMoved, wrongVoice, movedSign, trail, watcher, perchWatcher, watcherFig, startDriftSteps, get driftSteps() { return driftSteps; }, attendant: attendantAI, issueDirective, expected, slide, rideSlide, smilers, partygoers, spawnSmiler, spawnPartygoer, set darkForce(v) { darkForce = v; }, get darkT() { return darkT; }, darkAt, headHere, headLift, surface, service, signedAt, wrongWater, updateWrongWater, pipeRuns, learning, guestsHere, get fomen() { return fomen; }, startFomen: (k) => startFomen(k), burstDamage, burstWindup, rows, thread, threadParts, ripGrid, ripPart, get ripCell() { return ripCell; }, routeTo, get W() { return W; }, get H() { return H; }, isWall, cellOf, center, wetMarks: wet, wetParts, waterField: field, ringParts, caustics, waterLevel, stir, jolt, effects, get blown() { return blown; }, flashes, frameEnv: () => lastEnv, marcos, get marcoApart() { return marcoApart; }, mirror: () => mirrorSurface && detachMirror && { height: mirrorSurface.height, parts: mirrorSurface.partIndices.length, key: mirrorKey }, models: () => parts.filter((p) => p.model).map((p) => ({ model: p.model, name: p.name, at: [p.matrix[12], p.matrix[13], p.matrix[14]] })), flashes, budget, wave: (n, f) => wave(n, f), lineOfSight, get remembered() { return remembered; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get driftSigns() { return driftSigns; }, get wedges() { return lastWedges; }, survey, get surveyCoverage() { return surveyCoverage(survey, surveyOpen); }, surveyOpen, omen: (k) => startFomen(k), circuit, setEmergency, setBlackout, get blackout() { return blackout; }, signParts, get resetT() { return resetT; }, get emergency() { return emergency; }, blocked, isWall, finds, found, get lampPlaced() { return lampPlaced; }, lights: () => gatherLights(add(player.pos, [0, 1.6, 0])), get hesitation() { return hesitation; }, get lastOmen() { return lastFomen; }, get marcoAct() { return marcoAct; }, set marcoAct(v) { marcoAct = v; }, marcos, columns, wavePool, get basin() { return basin; }, isWater, floorTop, get operating() { return operating; }, set operating(v) { operating = v; }, panelFront, holdT, shoot, spawnBloom, occupant, lockers, noise, violate, get omenState() { return fomen; }, door, blooms, lamps, director, followers, get dockKind() { return dockKind; }, get valves() { return { order: valveOrder, step: valveStep, list: pumpValves }; }, june: juneEvent, thread, get clock() { return clock; }, stagnant, player, center, undertow, lifeguard, cellPos, panelPos, raftPos, code, find, floaters, restorePower };
+  if (import.meta.env.DEV) window.__explore = { get prompts() { return lastPrompts.map((p) => p[1]); }, corridor, closeCorridor, openCorridor, corridorCell, get closedCell() { return closedCell; }, closedWall, openCell, vents, ventHeard, heard, scanTick: (dt, eye, dir) => scanTick(dt, eye, dir), get acousticZone() { return acousticZone; }, zoneHere: (x, z) => zoneAt(x, z, { open: acousticOpen, water: isWater, openSky: !!rules.openSky }), get submerged() { return submerged; }, get lockCell() { return lockCell; }, openDoorNear, keypads, gates, openKeypad: () => { keypadOpen = true; }, get keypadOpen() { return keypadOpen; }, blockedAt: (x, z) => blocked(x, z), refl, selfFig, reflectionSpot, parts, camRig, takenCells, habits, falseDoor, showFalseDoor, wallParts, get time() { return time; }, signSeen, moved, placeMoved, wrongVoice, movedSign, trail, watcher, perchWatcher, watcherFig, startDriftSteps, get driftSteps() { return driftSteps; }, attendant: attendantAI, issueDirective, expected, slide, rideSlide, smilers, partygoers, spawnSmiler, spawnPartygoer, set darkForce(v) { darkForce = v; }, get darkT() { return darkT; }, darkAt, headHere, headLift, surface, service, signedAt, wrongWater, updateWrongWater, pipeRuns, learning, guestsHere, get fomen() { return fomen; }, startFomen: (k) => startFomen(k), burstDamage, burstWindup, rows, thread, threadParts, ripGrid, ripPart, get ripCell() { return ripCell; }, routeTo, get W() { return W; }, get H() { return H; }, isWall, cellOf, center, wetMarks: wet, wetParts, waterField: field, ringParts, caustics, waterLevel, stir, jolt, effects, get blown() { return blown; }, flashes, frameEnv: () => lastEnv, marcos, get marcoApart() { return marcoApart; }, mirror: () => mirrorSurface && detachMirror && { height: mirrorSurface.height, parts: mirrorSurface.partIndices.length, key: mirrorKey }, models: () => parts.filter((p) => p.model).map((p) => ({ model: p.model, name: p.name, at: [p.matrix[12], p.matrix[13], p.matrix[14]] })), flashes, budget, wave: (n, f) => wave(n, f), lineOfSight, get remembered() { return remembered; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get driftSigns() { return driftSigns; }, get wedges() { return lastWedges; }, survey, get surveyCoverage() { return surveyCoverage(survey, surveyOpen); }, surveyOpen, omen: (k) => startFomen(k), circuit, setEmergency, setBlackout, get blackout() { return blackout; }, signParts, get resetT() { return resetT; }, get emergency() { return emergency; }, blocked, isWall, finds, found, get lampPlaced() { return lampPlaced; }, lights: () => gatherLights(add(player.pos, [0, 1.6, 0])), get hesitation() { return hesitation; }, get lastOmen() { return lastFomen; }, get marcoAct() { return marcoAct; }, set marcoAct(v) { marcoAct = v; }, marcos, columns, wavePool, get basin() { return basin; }, isWater, floorTop, get operating() { return operating; }, set operating(v) { operating = v; }, panelFront, holdT, shoot, spawnBloom, occupant, lockers, noise, violate, get omenState() { return fomen; }, door, blooms, lamps, director, followers, get dockKind() { return dockKind; }, get valves() { return { order: valveOrder, step: valveStep, list: pumpValves }; }, june: juneEvent, thread, get clock() { return clock; }, stagnant, player, center, undertow, lifeguard, cellPos, panelPos, raftPos, code, find, floaters, restorePower, entrySteps, stepTop };
 
   /** ?show=: put the dock into a fixed, readable state for screenshots and visual review. */
   function showcase(name) {

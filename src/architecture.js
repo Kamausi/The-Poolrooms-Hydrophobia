@@ -71,6 +71,35 @@ export function planDrains(map) {
 }
 
 /**
+ * Where each pool's entry steps go: for every pool with at least STEPS_MIN_CELLS wadeable cells ('~'), one cell of
+ * wadeable water against plain deck ('.'), returned as { at: [x, z], deck: [dx, dz] } with deck pointing from the
+ * water to the deck. Preferred: a straight stretch of edge (pool on both sides along it) over a corner, then the
+ * cell farthest from the pool's drains, then the first in reading order. Never a drain cell.
+ */
+export const STEPS_MIN_CELLS = 4;
+export function planEntrySteps(map) {
+  const out = [], drains = planDrains(map), isDrain = new Set(drains.map((d) => d.join()));
+  for (const region of pools(map)) {
+    const wade = region.filter(([x, z]) => at(map, x, z) === '~');
+    if (wade.length < STEPS_MIN_CELLS) continue;
+    let best = null, bestScore = -Infinity;
+    for (const [x, z] of wade) {
+      if (isDrain.has(`${x},${z}`)) continue;
+      for (const [dx, dz] of DIRS) {
+        if (at(map, x + dx, z + dz) !== '.') continue;
+        // Along the edge: both neighbours are pool, and the deck runs on beside them.
+        const straight = [[dz, dx], [-dz, -dx]].filter(([sx, sz]) => POOL.has(at(map, x + sx, z + sz)) && at(map, x + sx + dx, z + sz + dz) === '.').length;
+        const far = Math.min(99, ...drains.map((d) => Math.abs(d[0] - x) + Math.abs(d[1] - z)));
+        const score = straight * 100 + far;
+        if (score > bestScore) { best = { at: [x, z], deck: [dx, dz] }; bestScore = score; }
+      }
+    }
+    if (best) out.push(best);
+  }
+  return out;
+}
+
+/**
  * The service pipe from a machine at [x, z] to the nearest pool edge: the shortest run over non-wall cells, from the
  * machine to the first cell that borders a pool (or is one, for a machine standing in the water). Returns the cells,
  * machine first, or null when no water can be reached.
