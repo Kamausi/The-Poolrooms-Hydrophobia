@@ -77,5 +77,22 @@ const { open, newCampaign, check, finish } = require('./lib.cjs');
     const b = segs[0]?.matrix; const r = b ? Math.hypot(b[0], b[1], b[2]) : 0;
     return { type: tube.sec.type, bores: segs.length, flatNear: flat.length, r, half: tube.sec.half, height: tube.sec.height }; });
   check('a pressure tube is a round tiled bore: the circle meets the water at the channel edges and the crown at its height, with no flat walls or ceiling', !r.none && r.bores >= 3 && r.flatNear === 0 && r.r > r.half && r.r < r.height, JSON.stringify(r));
+  // Pilasters (planPilasters in poolrooms.js): a pair half sunk in the walls of every other segment of a plain channel,
+  // standing proud of the tile; none in a round bore.
+  r = await page.evaluate(() => { const u = window.__underflow; let R = window.__ride;
+    const shown = (p) => p.matrix[13] > -100 && Math.hypot(p.matrix[4], p.matrix[5], p.matrix[6]) > 0.01;
+    const near = (p) => Math.hypot(p.matrix[12] - R.eye[0], p.matrix[14] - R.eye[2]) < 30;
+    const bore = R.parts.filter((p) => /^Pilaster [LR]\d+$/.test(p.name) && shown(p) && near(p)).length;
+    u.beginSector(0); u.startRide(); u.setState({ health: 1e6 }); R = window.__ride;
+    const ch = R.track.ranges.find((x) => x.sec.type === 'channel'); if (!ch) return { none: true };
+    R.s = ch.s0 + 20; u.step(2);
+    const pil = R.parts.filter((p) => /^Pilaster [LR]\d+$/.test(p.name) && shown(p) && near(p));
+    const walls = R.parts.filter((p) => /^Wall [LR]\d+$/.test(p.name) && shown(p));
+    // How far each stands out from its wall's inner face, across the channel: the wall slab is 0.6 thick.
+    const proud = pil.map((p) => { const i = p.name.match(/\d+$/)[0], w = walls.find((q) => q.name === `Wall ${p.name[9]}${i}`);
+      if (!w) return null; const ax = [w.matrix[0], w.matrix[2]], t = Math.hypot(...ax), d = Math.abs(((p.matrix[12] - w.matrix[12]) * ax[0] + (p.matrix[14] - w.matrix[14]) * ax[1]) / t);
+      return +(Math.hypot(p.matrix[0], p.matrix[1], p.matrix[2]) - (0.3 - d)).toFixed(2); }).filter((x) => x != null);
+    return { bore, n: pil.length, proud, scenery: R.parts.filter((p) => p.name === 'Pilaster L0')[0]?.geometry === R.room.columns[0].geometry }; });
+  check('a plain channel has pilasters in pairs half sunk in its walls, standing proud of the tile; a round bore has none', !r.none && r.bore === 0 && r.n >= 4 && r.n % 2 === 0 && r.proud.length >= 2 && r.proud.every((x) => x > 0.25 && x < 0.5) && r.scenery, JSON.stringify(r));
   await finish(browser, errors);
 })();

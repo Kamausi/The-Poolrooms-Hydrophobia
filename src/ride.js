@@ -18,7 +18,7 @@ import { sound } from './audio/audio.js';
 import { driveCaustics, causticStats } from './render/gpucaustics.js';
 import { quality } from './render/quality.js';
 import { rumble } from './feel/haptics.js';
-import { planColonnade, archRadius, boreCircle, boreGeometry, planOverpass } from './poolrooms.js';
+import { planColonnade, archRadius, boreCircle, boreGeometry, planOverpass, planPilasters } from './poolrooms.js';
 import { SLIDE_COLOURS, SLIDE_TINT } from './rides.js';
 import { createBudget } from './ai/pressure.js';
 import { createRig } from './feel/spring.js';
@@ -111,6 +111,9 @@ export function createRide(canvas, state, sector, events, opts = {}) {
 
   // ---------- Channel segments ----------
   const segments = [];
+  // Pilasters (poolrooms.js) in pale aqua glaze, no tile map: box-mapped tile on a column half sunk in a tiled wall
+  // carried the wall's grid straight across it and the shape vanished (seen in screenshots). One batch for all.
+  const pilMat = { color: [0.78, 0.9, 0.88], metallic: 0, roughness: 0.18 };
   for (let i = 0; i < SEGMENTS; i++) {
     segments.push({
       s: i * SEG,
@@ -124,6 +127,8 @@ export function createRide(canvas, state, sector, events, opts = {}) {
       winL: P(`Window L${i}`, slab, glow([0.5, 0.42, 0.25], 1.4)), winR: P(`Window R${i}`, slab, glow([0.5, 0.42, 0.25], 1.4)),
       figure: P(`Window figure ${i}`, slab, dark()),
       debris: P(`Debris ${i}`, slab, { color: [0.4, 0.38, 0.33], metallic: 0, roughness: 0.9 }),
+      // Pilasters half sunk in the side walls, a pair on every other segment (poolrooms.js).
+      pilL: P(`Pilaster L${i}`, cylinder(28, 0, 1), pilMat), pilR: P(`Pilaster R${i}`, cylinder(28, 0, 1), pilMat),
       // Pool hall dressing: decks, plastic chairs, a high window, a slide that goes into the wall.
       deckL: P(`Deck L${i}`, slab, tileMat), deckR: P(`Deck R${i}`, slab, tileMat),
       chairL: P(`Chair L${i}`, box(0.08, 2), { color: [0.93, 0.93, 0.9], metallic: 0, roughness: 0.4 }), chairR: P(`Chair R${i}`, box(0.08, 2), { color: [0.93, 0.93, 0.9], metallic: 0, roughness: 0.4 }),
@@ -3205,7 +3210,7 @@ export function createRide(canvas, state, sector, events, opts = {}) {
 
   const TWIN_KEYS = ['glass', 'farWater', 'farWall', 'post'];
   const HALL_KEYS = ['deckL', 'deckR', 'chairL', 'chairR', 'backL', 'backR', 'upperWin', 'slide', 'bigWin', 'farRaft', 'marker', 'rules'];
-  const SEG_KEYS = ['bore', 'bandL', 'bandR', 'left', 'right', 'ceiling', 'floor', 'water', 'caustA', 'caustB', 'belt', 'lamp', 'rib', 'winL', 'winR', 'figure', 'debris', ...HALL_KEYS, ...TWIN_KEYS];
+  const SEG_KEYS = ['bore', 'bandL', 'bandR', 'left', 'right', 'ceiling', 'floor', 'water', 'caustA', 'caustB', 'belt', 'lamp', 'rib', 'winL', 'winR', 'figure', 'debris', 'pilL', 'pilR', ...HALL_KEYS, ...TWIN_KEYS];
   function placeSegments() {
     for (const seg of segments) {
       while (seg.s + SEG < s - SEG) seg.s += SEGMENTS * SEG;
@@ -3248,6 +3253,13 @@ export function createRide(canvas, state, sector, events, opts = {}) {
         put(seg.bandL, -(half + 0.005), 0.95 + wrong, 0.02, 0.16, L);
         if (sec.parallel) hide(seg.bandR); else put(seg.bandR, half + 0.005, 0.95, 0.02, 0.16, L);
       } else { hide(seg.bandL); hide(seg.bandR); }
+      // Pilasters from the channel floor to the ceiling, standing in the water against the tile.
+      const pil = bore ? [] : planPilasters({ n, half, height: H, sec });
+      const floorY = sec.shallow ? -0.45 : -0.6;
+      for (const [part, side] of [[seg.pilL, -1], [seg.pilR, 1]]) {
+        const k = pil.find((q) => Math.sign(q.v) === side);
+        if (k) put(part, k.v, (floorY + H) / 2, k.r, H - floorY, k.r); else hide(part);
+      }
       if (sec.aqueduct && n % 2 === 0) put(seg.post, -(half + 0.3), -6, 0.3, 12, 0.3); else hide(seg.post);
       if (open || bore) hide(seg.ceiling);
       else put(seg.ceiling, 0, H + 0.3, half * 2 + 1.8, 0.6, L);

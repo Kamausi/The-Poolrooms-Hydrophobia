@@ -71,7 +71,7 @@ import { noteClaim, noteReading } from './fieldnotes.js';
 import { reflectionMode, delayedPose, trimHistory, turnUnder, tiltFor, LAG_SECONDS, SEE_RANGE, LEFT_BEHIND } from './ai/reflection.js';
 import { chooseDirective, judge as judgeDirective, BUDDY, countWord, nextTrust, placeName, createLearning } from './ai/attendant.js';
 import { plan as planFinds, collect as collectFind, headcountLine } from './collectibles.js';
-import { planColumns, pushOutOfColumns, columnBlocks, planArches } from './poolrooms.js';
+import { planColumns, pushOutOfColumns, columnBlocks, planArches, CORNER_R, planPoolCorners, edgeTrims, trimmedEdge, cornerPoint, onCorner, cornerAxes, cornerWallGeometry, cornerCapGeometry } from './poolrooms.js';
 import { showModal, hideModal } from './ui.js';
 import { moves as waterMoves, gaugeLine, head as waterHead, surfaceOffset, arrivalLine } from './flow.js';
 
@@ -196,7 +196,9 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     if (c === '#') return isWall(x, z);
     return c === 'x' || c === 'o' || (c === 'B' && !highWater) || (c === 'K' && !keypadOpen) || (c === 'G' && !gateOpen) || lockedHere(x, z) || closedHere(x, z);
   };
-  const inWaterAt = (px, pz) => isWater(...cellOf(px, pz));
+  // Rounded pool corners (poolrooms.js), placed with the parts below: their quarter round of deck is dry footing.
+  let poolCorners = [];
+  const inWaterAt = (px, pz) => isWater(...cellOf(px, pz)) && !(poolCorners.length && onCorner([px, 0, pz], poolCorners, CELL));
 
   // ---------- Parts ----------
   // Rooms that stand in water (the tidal hall, the wave pool's basin) are damper: more stain and drip on the tile.
@@ -290,6 +292,22 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     }
   }
   if (!rules.openSky) writeYaw(P('Ceiling', slab, ceilingMat).matrix, [(W * CELL) / 2, wallH + 0.25, (H * CELL) / 2], 0, W * CELL, 0.5, H * CELL);
+  // Entry steps (architecture.js), planned here because a rounded corner never takes an edge that has a flight.
+  const entrySteps = planEntrySteps(grid.map((r) => r.join('')));
+  // Rounded corners: where a pool's two edges meet the deck, the deck curves round into the pool (poolrooms.js). The
+  // straight ledges and lips stop where the curve begins; the curve is one tiled wall shape and one coping cap shape
+  // for every corner, so all of it adds two batches.
+  const poolCell = (x, z) => !isWall(x, z) && floorTop(x, z) < 0 && at(x, z) !== 'B';
+  const deckCell = (x, z) => !isWall(x, z) && floorTop(x, z) === 0 && at(x, z) !== 'B';
+  poolCorners = planPoolCorners({ W, H, pool: poolCell, deck: deckCell,
+    skip: (x, z, a, c) => entrySteps.some(({ at: [sx, sz], deck: [dx, dz] }) => sx === x && sz === z && ((dx === a && dz === 0) || (dx === 0 && dz === c))) });
+  const trims = edgeTrims(poolCorners);
+  const cornerWall = cornerWallGeometry(), cornerCap = cornerCapGeometry();
+  for (const k of poolCorners) {
+    const [kx, kz] = cornerPoint(k, CELL), ax = cornerAxes(k), depth = -floorTop(k.x, k.z);
+    writeBasis(P(`Corner wall ${k.x},${k.z},${k.a},${k.c}`, cornerWall, tileMat).matrix, [kx, 0, kz], ax.x, UP, ax.z, 1, depth, 1);
+    writeBasis(P(`Corner cap ${k.x},${k.z},${k.a},${k.c}`, cornerCap, copingMat).matrix, [kx, 0, kz], ax.x, UP, ax.z, 1, 1, 1);
+  }
   // Ledges where a pool meets dry floor.
   for (let z = 0; z < H; z++) for (let x = 0; x < W; x++) {
     const top = floorTop(x, z);
@@ -297,19 +315,21 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     for (const [dx, dz] of DIRS) {
       if (isWall(x + dx, z + dz) || floorTop(x + dx, z + dz) < 0 || at(x + dx, z + dz) === 'B') continue;
       const c = center(x, z);
-      writeYaw(P(`Ledge ${x},${z},${dx},${dz}`, slab, tileMat).matrix, [c[0] + dx * (CELL / 2 - 0.12), top / 2, c[2] + dz * (CELL / 2 - 0.12)], 0, dx ? 0.24 : CELL, -top, dz ? 0.24 : CELL);
+      // Cut back where a rounded corner takes over; the shift runs along the edge (z for an edge facing along x).
+      const { length: run, shift } = trimmedEdge(CELL, trims.get(`${x},${z},${dx},${dz}`));
+      const cx = c[0] + (dz ? shift : 0), cz = c[2] + (dx ? shift : 0);
+      writeYaw(P(`Ledge ${x},${z},${dx},${dz}`, slab, tileMat).matrix, [cx + dx * (CELL / 2 - 0.12), top / 2, cz + dz * (CELL / 2 - 0.12)], 0, dx ? 0.24 : run, -top, dz ? 0.24 : run);
       // Coping where the pool meets the deck: a pale stone cap on the deck edge and a rounded bullnose lip that
       // overhangs the water. One slab and one cylinder shape for every edge, so all of it draws as two batches.
       if (floorTop(x + dx, z + dz) !== 0) continue;
-      const edge = [c[0] + dx * CELL / 2, 0, c[2] + dz * CELL / 2], along = [dz, 0, dx], into = [dx, 0, dz];
-      writeBasis(P(`Coping ${x},${z},${dx},${dz}`, slab, copingMat).matrix, add(edge, [dx * 0.16, 0.0125, dz * 0.16]), into, [0, 1, 0], along, 0.32, 0.025, CELL);
-      writeBasis(P(`Coping lip ${x},${z},${dx},${dz}`, copingLip, copingMat).matrix, add(edge, [-dx * 0.02, -0.005, -dz * 0.02]), into, along, [0, 1, 0], 0.045, CELL, 0.045);
+      const along = [dz, 0, dx], into = [dx, 0, dz];
+      writeBasis(P(`Coping ${x},${z},${dx},${dz}`, slab, copingMat).matrix, [cx + dx * (CELL / 2 + 0.16), 0.0125, cz + dz * (CELL / 2 + 0.16)], into, [0, 1, 0], along, 0.32, 0.025, run);
+      writeBasis(P(`Coping lip ${x},${z},${dx},${dz}`, copingLip, copingMat).matrix, add([cx + dx * CELL / 2, 0, cz + dz * CELL / 2], [-dx * 0.02, -0.005, -dz * 0.02]), into, along, [0, 1, 0], 0.045, run, 0.045);
     }
   }
   // Entry steps (architecture.js): every pool big enough to wade has a flight of two tiled steps down from the deck
   // on a straight stretch of edge, with a brushed-steel handrail either side curving from the deck into the water.
   // Built from the slab and the coping's cylinder with the sector tile and plain steel: no new shapes or shaders, so no new batches.
-  const entrySteps = planEntrySteps(grid.map((r) => r.join('')));
   const STEP_W = 2.2, STEP_D = 0.42, STEP_TOPS = [-0.2, -0.42];
   // Polished steel without the anisotropic layer, so the rails ride in the coping lip's batch.
   const railMat = { color: [0.78, 0.8, 0.79], metallic: 0.9, roughness: 0.28 };
@@ -371,8 +391,10 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     for (const [x, z] of find('.')) for (const [dx, dz] of DIRS) {
       if (at(x + dx, z + dz) !== '~') continue;
       // Along the edge: the grate's width runs with the coping, its depth is a narrow gutter.
+      // Cut back with the pool edge it runs beside where that edge ends in a rounded corner (the gutter stops at the curve).
       const g = M('drain', `Overflow grate ${x},${z},${dx},${dz}`), h = 0.05, k = h / dm.size[1];
-      placeModel(g, add(center(x, z), [dx * (CELL / 2 - 0.2), sink(h), dz * (CELL / 2 - 0.2)]), Math.atan2(dx, dz), h, [CELL * 0.9 / (dm.size[0] * k), 0.2 / (dm.size[2] * k)]);
+      const tr = trims.get(`${x + dx},${z + dz},${-dx},${-dz}`), { length: run, shift } = trimmedEdge(CELL, tr), len = tr ? run - 0.2 : CELL * 0.9;
+      placeModel(g, add(center(x, z), [dx * (CELL / 2 - 0.2) + (dz ? shift : 0), sink(h), dz * (CELL / 2 - 0.2) + (dx ? shift : 0)]), Math.atan2(dx, dz), h, [len / (dm.size[0] * k), 0.2 / (dm.size[2] * k)]);
     }
   }
   // ---------- Service pipes (architecture.js): every machine that works the water has a pipe run to the water it serves ----------
@@ -2724,7 +2746,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
       if (dry && nowMoving && wetStrides > 0 && wetStepT <= 0) { wetStepT = 0.4; wetStrides -= 1; const f = forwardVec(); wet.add(footprint([player.pos[0], ft0 + 0.006, player.pos[2]], [f[0], f[2]], wetStrides), 0.17, time); }
       if (water) wetStrides = 0; }
     wasWater = water;
-    const ft = Math.max(floorTop(pcx, pcz), stepTop(player.pos));
+    const ft = Math.max(floorTop(pcx, pcz), stepTop(player.pos), onCorner(player.pos, poolCorners, CELL) ? 0 : -Infinity);
     player.floor = damp(player.floor, ft > -1 ? ft : 0, 10, dt);
 
     // Looping doorways: step into one T, come out of its partner.
@@ -4679,7 +4701,7 @@ export function createExplore(canvas, state, sector, events, opts = {}) {
     for (let i = 0; i < (r.valves || 0); i++) { const v = pumpValves.find((x) => x.id === valveOrder[i]); if (v) v.open = true; }
     valveStep = r.valves || 0;
   }
-  if (import.meta.env.DEV) window.__explore = { get prompts() { return lastPrompts.map((p) => p[1]); }, corridor, closeCorridor, openCorridor, corridorCell, get closedCell() { return closedCell; }, closedWall, openCell, vents, ventHeard, heard, scanTick: (dt, eye, dir) => scanTick(dt, eye, dir), get acousticZone() { return acousticZone; }, zoneHere: (x, z) => zoneAt(x, z, { open: acousticOpen, water: isWater, openSky: !!rules.openSky }), get submerged() { return submerged; }, get lockCell() { return lockCell; }, openDoorNear, keypads, gates, openKeypad: () => { keypadOpen = true; }, get keypadOpen() { return keypadOpen; }, blockedAt: (x, z) => blocked(x, z), refl, selfFig, reflectionSpot, parts, camRig, takenCells, habits, falseDoor, showFalseDoor, wallParts, get time() { return time; }, signSeen, moved, placeMoved, wrongVoice, movedSign, trail, watcher, perchWatcher, watcherFig, startDriftSteps, get driftSteps() { return driftSteps; }, attendant: attendantAI, issueDirective, expected, slide, rideSlide, smilers, partygoers, spawnSmiler, spawnPartygoer, set darkForce(v) { darkForce = v; }, get darkT() { return darkT; }, darkAt, headHere, headLift, surface, service, signedAt, wrongWater, updateWrongWater, pipeRuns, learning, guestsHere, get fomen() { return fomen; }, startFomen: (k) => startFomen(k), burstDamage, burstWindup, rows, thread, threadParts, ripGrid, ripPart, get ripCell() { return ripCell; }, routeTo, get W() { return W; }, get H() { return H; }, isWall, cellOf, center, wetMarks: wet, wetParts, waterField: field, ringParts, caustics, waterLevel, stir, jolt, effects, get blown() { return blown; }, flashes, frameEnv: () => lastEnv, marcos, get marcoApart() { return marcoApart; }, mirror: () => mirrorSurface && detachMirror && { height: mirrorSurface.height, parts: mirrorSurface.partIndices.length, key: mirrorKey }, models: () => parts.filter((p) => p.model).map((p) => ({ model: p.model, name: p.name, at: [p.matrix[12], p.matrix[13], p.matrix[14]] })), flashes, budget, wave: (n, f) => wave(n, f), lineOfSight, get remembered() { return remembered; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get driftSigns() { return driftSigns; }, get wedges() { return lastWedges; }, survey, get surveyCoverage() { return surveyCoverage(survey, surveyOpen); }, surveyOpen, omen: (k) => startFomen(k), circuit, setEmergency, setBlackout, get blackout() { return blackout; }, signParts, get resetT() { return resetT; }, get emergency() { return emergency; }, blocked, isWall, finds, found, get lampPlaced() { return lampPlaced; }, lights: () => gatherLights(add(player.pos, [0, 1.6, 0])), get hesitation() { return hesitation; }, get lastOmen() { return lastFomen; }, get marcoAct() { return marcoAct; }, set marcoAct(v) { marcoAct = v; }, marcos, columns, wavePool, get basin() { return basin; }, isWater, floorTop, get operating() { return operating; }, set operating(v) { operating = v; }, panelFront, holdT, shoot, spawnBloom, occupant, lockers, noise, violate, get omenState() { return fomen; }, door, blooms, lamps, director, followers, get dockKind() { return dockKind; }, get valves() { return { order: valveOrder, step: valveStep, list: pumpValves }; }, june: juneEvent, thread, get clock() { return clock; }, stagnant, player, center, undertow, lifeguard, cellPos, panelPos, raftPos, code, find, floaters, restorePower, entrySteps, stepTop, causticStats };
+  if (import.meta.env.DEV) window.__explore = { get prompts() { return lastPrompts.map((p) => p[1]); }, corridor, closeCorridor, openCorridor, corridorCell, get closedCell() { return closedCell; }, closedWall, openCell, vents, ventHeard, heard, scanTick: (dt, eye, dir) => scanTick(dt, eye, dir), get acousticZone() { return acousticZone; }, zoneHere: (x, z) => zoneAt(x, z, { open: acousticOpen, water: isWater, openSky: !!rules.openSky }), get submerged() { return submerged; }, get lockCell() { return lockCell; }, openDoorNear, keypads, gates, openKeypad: () => { keypadOpen = true; }, get keypadOpen() { return keypadOpen; }, blockedAt: (x, z) => blocked(x, z), refl, selfFig, reflectionSpot, parts, camRig, takenCells, habits, falseDoor, showFalseDoor, wallParts, get time() { return time; }, signSeen, moved, placeMoved, wrongVoice, movedSign, trail, watcher, perchWatcher, watcherFig, startDriftSteps, get driftSteps() { return driftSteps; }, attendant: attendantAI, issueDirective, expected, slide, rideSlide, smilers, partygoers, spawnSmiler, spawnPartygoer, set darkForce(v) { darkForce = v; }, get darkT() { return darkT; }, darkAt, headHere, headLift, surface, service, signedAt, wrongWater, updateWrongWater, pipeRuns, learning, guestsHere, get fomen() { return fomen; }, startFomen: (k) => startFomen(k), burstDamage, burstWindup, rows, thread, threadParts, ripGrid, ripPart, get ripCell() { return ripCell; }, routeTo, get W() { return W; }, get H() { return H; }, isWall, cellOf, center, wetMarks: wet, wetParts, waterField: field, ringParts, caustics, waterLevel, stir, jolt, effects, get blown() { return blown; }, flashes, frameEnv: () => lastEnv, marcos, get marcoApart() { return marcoApart; }, mirror: () => mirrorSurface && detachMirror && { height: mirrorSurface.height, parts: mirrorSurface.partIndices.length, key: mirrorKey }, models: () => parts.filter((p) => p.model).map((p) => ({ model: p.model, name: p.name, at: [p.matrix[12], p.matrix[13], p.matrix[14]] })), flashes, budget, wave: (n, f) => wave(n, f), lineOfSight, get remembered() { return remembered; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get driftSigns() { return driftSigns; }, get wedges() { return lastWedges; }, survey, get surveyCoverage() { return surveyCoverage(survey, surveyOpen); }, surveyOpen, omen: (k) => startFomen(k), circuit, setEmergency, setBlackout, get blackout() { return blackout; }, signParts, get resetT() { return resetT; }, get emergency() { return emergency; }, blocked, isWall, finds, found, get lampPlaced() { return lampPlaced; }, lights: () => gatherLights(add(player.pos, [0, 1.6, 0])), get hesitation() { return hesitation; }, get lastOmen() { return lastFomen; }, get marcoAct() { return marcoAct; }, set marcoAct(v) { marcoAct = v; }, marcos, columns, wavePool, get basin() { return basin; }, isWater, floorTop, get operating() { return operating; }, set operating(v) { operating = v; }, panelFront, holdT, shoot, spawnBloom, occupant, lockers, noise, violate, get omenState() { return fomen; }, door, blooms, lamps, director, followers, get dockKind() { return dockKind; }, get valves() { return { order: valveOrder, step: valveStep, list: pumpValves }; }, june: juneEvent, thread, get clock() { return clock; }, stagnant, player, center, undertow, lifeguard, cellPos, panelPos, raftPos, code, find, floaters, restorePower, entrySteps, stepTop, causticStats, poolCorners: () => poolCorners, cornerR: CORNER_R, inWaterAt };
 
   /** ?show=: put the dock into a fixed, readable state for screenshots and visual review. */
   function showcase(name) {
