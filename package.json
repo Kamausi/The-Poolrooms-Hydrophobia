@@ -17,7 +17,8 @@
     "test:e2e": "node tests/run.mjs"
   },
   "dependencies": {
-    "67js": "npm:@codepawlhq/67js@0.16.0"
+    "67js": "npm:@codepawlhq/67js@0.16.0",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",

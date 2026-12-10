@@ -9,12 +9,14 @@ export const TIER_ORDER = ['low', 'medium', 'high', 'ultra'];
  * ratioCap caps the device pixel ratio (a pixel budget, not "whatever the screen reports").
  * reflection is the resolution scale of the planar mirror under still water (0: off, the sheet reflects the
  * environment only); the mirror redraws the scene, so it is a high-tier feature.
+ * caustics is how often the GPU caustics (render/gpucaustics.js, three.js offscreen) redraw: 1 every frame, 0.5 every
+ * other frame, 0 never (the floor keeps the caustic net baked once on the CPU).
  */
 export const TIERS = {
-  low: { shading: 'light', samples: 1, ratioCap: 0.6, depth: false, ao: 0, haze: 0, hazeSteps: 8, lights: 4, bloom: 0, shadows: 0, reflection: 0 },
-  medium: { shading: 'full', samples: 1, ratioCap: 1, depth: true, ao: 0, haze: 0, hazeSteps: 8, lights: 6, bloom: 0.35, shadows: 0, reflection: 0 },
-  high: { shading: 'full', samples: 2, ratioCap: 1.5, depth: true, ao: 0.6, haze: 0.012, hazeSteps: 12, lights: 10, bloom: 0.45, shadows: 1, reflection: 0.5 },
-  ultra: { shading: 'full', samples: 4, ratioCap: 2, depth: true, ao: 0.7, haze: 0.014, hazeSteps: 20, lights: 14, bloom: 0.5, shadows: 2, reflection: 0.75 },
+  low: { shading: 'light', samples: 1, ratioCap: 0.6, depth: false, ao: 0, haze: 0, hazeSteps: 8, lights: 4, bloom: 0, shadows: 0, reflection: 0, caustics: 0 },
+  medium: { shading: 'full', samples: 1, ratioCap: 1, depth: true, ao: 0, haze: 0, hazeSteps: 8, lights: 6, bloom: 0.35, shadows: 0, reflection: 0, caustics: 0.5 },
+  high: { shading: 'full', samples: 2, ratioCap: 1.5, depth: true, ao: 0.6, haze: 0.012, hazeSteps: 12, lights: 10, bloom: 0.45, shadows: 1, reflection: 0.5, caustics: 1 },
+  ultra: { shading: 'full', samples: 4, ratioCap: 2, depth: true, ao: 0.7, haze: 0.014, hazeSteps: 20, lights: 14, bloom: 0.5, shadows: 2, reflection: 0.75, caustics: 1 },
 };
 
 /**
@@ -36,6 +38,8 @@ export function thinning(tier, scale) {
     shadows: step >= 3 ? 0 : step === 2 ? Math.min(1, t.shadows) : t.shadows,
     hazeSteps: step >= 2 ? Math.max(8, Math.round(t.hazeSteps * (step === 2 ? 0.75 : 0.5))) : t.hazeSteps,
     particles: [1, 0.85, 0.65, 0.45][step],
+    // The animated caustics are cheap but not free: half rate, then a third, then they stop on the baked net.
+    caustics: step >= 3 ? 0 : (t.caustics ?? 0) * [1, 0.5, 0.33][step],
   };
 }
 

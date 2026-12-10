@@ -40,7 +40,7 @@ export function setTier(name) {
   });
   Object.assign(quality, {
     tier: TIERS[name] ? name : 'high', low: name === 'low',
-    shadows: t.shadows, ao: t.ao, haze: t.haze, hazeSteps: t.hazeSteps, lights: t.lights, bloom: t.bloom, reflection: t.reflection, reflectionEvery: 1, particles: 1,
+    shadows: t.shadows, ao: t.ao, haze: t.haze, hazeSteps: t.hazeSteps, lights: t.lights, bloom: t.bloom, reflection: t.reflection, reflectionEvery: 1, particles: 1, caustics: t.caustics,
   });
   return quality.tier;
 }

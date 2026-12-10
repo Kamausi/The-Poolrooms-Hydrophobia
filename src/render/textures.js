@@ -1,4 +1,5 @@
 // Procedural tile textures, drawn once per sector on a 2D canvas.
+import { causticField, soften, causticAlpha } from './caustics.js';
 import { tileFlavour } from './tileflavour.js';
 import { rng } from '../math.js';
 import dripDetailUrl from '../assets/normal-0000.webp?inline';
@@ -181,22 +182,18 @@ let causticCache = null;
  */
 export function causticTexture(size = 128) {
   if (causticCache) return causticCache;
+  // Baked from light refracted through ripples (render/caustics.js): bright where the surface bunches the light.
+  const light = soften(causticField({ size }), size);
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
   const out = g.createImageData(size, size);
-  const T = Math.PI * 2;
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size, v = y / size;
-      const a = T * (2 * u + v) + 1.3 * Math.sin(T * (u - 2 * v));
-      const b = T * (2 * v - u) + 1.1 * Math.sin(T * (2 * u + v) + 0.7);
-      const cc = Math.abs(Math.sin(a) * Math.sin(b));
-      const k = Math.pow(1 - cc, 7);
-      const o = (y * size + x) * 4;
-      out.data[o] = 235; out.data[o + 1] = 250; out.data[o + 2] = 248;
-      out.data[o + 3] = Math.round(Math.min(1, k * 1.4) * 255);
-    }
+  for (let i = 0; i < size * size; i++) {
+    const o = i * 4;
+    // The light in both RGB (for a floor's emissive map, which reads colour only) and alpha (for the drifting sheets).
+    const a = causticAlpha(light[i]);
+    out.data[o] = Math.round(235 * a); out.data[o + 1] = Math.round(250 * a); out.data[o + 2] = Math.round(248 * a);
+    out.data[o + 3] = Math.round(a * 255);
   }
   g.putImageData(out, 0, 0);
   causticCache = { image: c, colorSpace: 'srgb' };

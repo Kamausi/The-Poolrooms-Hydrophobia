@@ -18,6 +18,8 @@ Modules in these folders are pure where they can be (no DOM, no renderer) and un
 
 **Engine note, material hooks.** 67js 0.16 documents a material fragment hook (`material.snippet`), reached through the `agent-scene` addon. We built one (water rings and caustics as GLSL) and tested it: the snippet normalizes and its feature compiles into a `Renderer67`, but the hook never changed a pixel, not even for the addon's own documented recipe parts (a hook that discards every fragment left the part drawn). So the water effects are geometry from fixed pools instead (`src/render/waterfx.js`). Try the hook again after an engine upgrade.
 
+**three.js beside 67js.** 67js has no render-to-texture, so the one GPU job it cannot express, painting the moving caustic net, runs in three.js on its own offscreen 128×128 canvas and is uploaded into 67js's caustic texture with `renderer.updateTexture` (`src/render/gpucaustics.js`; [decision 0009](decisions/0009-three-alongside-67js.md)). Everything visible is still drawn by 67js. Any failure leaves the CPU-baked net in place.
+
 ## One state, one scene at a time
 
 `main.js` owns a single `state` object: the crew, health, hull, Drift, supplies, sector, route choices, pending rescues and the accepted world for this expedition. `freshState()` builds it.

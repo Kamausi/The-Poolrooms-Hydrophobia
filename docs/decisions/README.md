@@ -12,3 +12,4 @@ Short records of choices that shape the code: what was decided, why, and what wo
 | [0006](0006-engineering-foundation.md) | Keep 67js; fix CI, add unit tests and type checking first; workers, WASM and a server only when measured or needed |
 | [0007](0007-follow-the-lore.md) | Where a feature comes from the Backrooms lore, follow the lore; invent only where it is silent; its entities are not added without a decision (superseded by 0008) |
 | [0008](0008-lore-entities.md) | Include the lore's Smilers and Partygoers beside the game's own entities, within the fair rules |
+| [0009](0009-three-alongside-67js.md) | three.js runs only offscreen, for GPU work 67js cannot express (today the animated caustics); 67js stays the renderer |

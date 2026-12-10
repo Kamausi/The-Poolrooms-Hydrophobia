@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 
 const BASE = process.env.UNDERFLOW_URL || 'http://localhost:5173';
 
-async function open({ width = 960, height = 540, clear = true } = {}) {
+async function open({ width = 960, height = 540, clear = true, query = 'quality=low' } = {}) {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width, height } });
   const errors = [];
@@ -14,7 +14,7 @@ async function open({ width = 960, height = 540, clear = true } = {}) {
   // A freshly started dev server (CI) can take a while to transform the modules: wait for the game's hooks,
   // not for a fixed time.
   const ready = async () => { await page.waitForFunction(() => !!window.__underflow, null, { timeout: 120000 }); await page.waitForTimeout(800); };
-  await page.goto(`${BASE}/?quality=low`);
+  await page.goto(`${BASE}/?${query}`);
   await ready();
   if (clear) { await page.evaluate(() => localStorage.clear()); await page.reload(); await ready(); }
   return { browser, page, errors };

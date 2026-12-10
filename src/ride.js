@@ -15,6 +15,7 @@ import { createBlaster, PROFILES, PROFILE_ORDER } from './blaster.js';
 import { input, wasPressed, isDown, labelForDefaultKey as labelFor } from './input.js';
 import { hud } from './hud.js';
 import { sound } from './audio/audio.js';
+import { driveCaustics, causticStats } from './render/gpucaustics.js';
 import { quality } from './render/quality.js';
 import { rumble } from './feel/haptics.js';
 import { planColonnade, archRadius, boreCircle, boreGeometry, planOverpass } from './poolrooms.js';
@@ -71,7 +72,11 @@ export function createRide(canvas, state, sector, events, opts = {}) {
   const tileMat = { color: [1, 1, 1], metallic: 0, roughness: 0.22, map, normalMap: tileNormal(), normalScale: [1, 1], boxMapScale: 0.5 };
   // Generated surfaces (surfaces.js): stained acoustic ceiling tiles overhead, aqua pool tile under the water.
   const ceilingMat = { color: [0.92, 0.92, 0.9], metallic: 0, roughness: 0.85, map: surface('ceiling'), boxMapScale: 0.3 };
-  const poolFloorMat = { color: [0.9, 0.95, 0.95], metallic: 0, roughness: 0.25, map: surface('aqua'), boxMapScale: 0.45 };
+  // The caustic net is also on the floor itself as light (an emissive map), the copy the water's refraction shows.
+  // Each segment's floor has its own copy of the material (same textures, so still one batch) so its glow can follow
+  // that stretch's lamps.
+  const CAUSTIC_GLOW = 0.42;
+  const poolFloorMat = { color: [0.9, 0.95, 0.95], metallic: 0, roughness: 0.25, map: surface('aqua'), boxMapScale: 0.45, emissiveMap: causticTexture(), emissiveColor: [0.85, 1, 0.98], emission: 0.02 };
   const lampColor = linear(sector.lamp);
   const bandMat = { color: linear(sector.band || '#4d7472'), metallic: 0, roughness: 0.35 };
   // Refractive water (waterlook.js): blended, so the channel floor shows through, absorbed by depth and lifted by
@@ -110,7 +115,7 @@ export function createRide(canvas, state, sector, events, opts = {}) {
     segments.push({
       s: i * SEG,
       left: P(`Wall L${i}`, slab, tileMat), right: P(`Wall R${i}`, slab, tileMat), bore: P(`Bore ${i}`, boreGeo, tileMat),
-      ceiling: P(`Ceiling ${i}`, slab, ceilingMat), floor: P(`Floor ${i}`, slab, poolFloorMat),
+      ceiling: P(`Ceiling ${i}`, slab, ceilingMat), floor: P(`Floor ${i}`, slab, { ...poolFloorMat }),
       water: P(`Water ${i}`, slab, waterMat()),
       caustA: P(`Caustic ${i}a`, causticSheet, causticA), caustB: P(`Caustic ${i}b`, causticSheet, causticB),
       belt: P(`Lift belt ${i}`, slab, { color: [0.12, 0.13, 0.12], metallic: 0.5, roughness: 0.5 }),
@@ -2383,6 +2388,8 @@ export function createRide(canvas, state, sector, events, opts = {}) {
     eyeExposure = settings.autoExposure === false ? 1 : adaptExposure(eyeExposure, targetExposure(lightAtEye(frameLights, eye, frameAmbient)), dt);
     if (overboard || capsize) state.wetLens = 1; // water on the lens runs off over a few seconds once you are out
     lastChain = !hasDepth || settings.postChain === false ? [] : buildChain(quality.tier, { shaft: settings.shafts === false ? null : shaftSource(frameLights.filter((l) => l.range > 6), { eye, forward: fwd, right: rgt, up, tanHalf: Math.tan((fov * Math.PI) / 360), aspect }), drift: state.drift, health: state.health, hurt: state.hurtFx, wet: state.wetLens, reduceFlash: settings.flashReduce, distortion: settings.distortion, under: capsize && capsize.t > 0.8 && capsize.t < 4.4 ? 1 : overboard ? 0.35 : 0, window: (capsize && capsize.t > 0.8 && capsize.t < 4.4) || eye[1] < track.at(s).p[1] ? snellWindow({ right: rgt, up, forward: fwd }, fov, aspect) : null, warm: sector.index === 0, damp: sec.sky ? 0 : 1, waterLevel: 0 });
+    // Animated caustics: three.js paints the net offscreen and 67js re-uploads the texture (render/gpucaustics.js).
+    driveCaustics(renderer, causticTexture(), time, quality.caustics ?? 0);
     if (hasDepth) renderer.userPasses.set(lastChain);
     renderer.render({
       eye, target: look, up, fov, time,
@@ -3246,13 +3253,15 @@ export function createRide(canvas, state, sector, events, opts = {}) {
       else put(seg.ceiling, 0, H + 0.3, half * 2 + 1.8, 0.6, L);
       put(seg.floor, 0, sec.shallow ? -0.75 : -0.9, half * 2 + 1.2, 0.6, L);
       if (sec.belt) {
-        hide(seg.water); hide(seg.caustA); hide(seg.caustB);
+        hide(seg.water); hide(seg.caustA); hide(seg.caustB); seg.floor.material.emission = 0.02; // no water, no net
         put(seg.belt, 0, -0.06, half * 2 - 0.3, 0.1, L);
       } else {
         hide(seg.belt);
         put(seg.water, 0, sec.shallow ? -0.32 : -0.01, half * 2 + 0.2, 0.02, L);
         // Caustics on the channel floor: two sheets of the caustic web drifting against each other (waterfx.js), under
         // lit water only. A flat quad: across the channel, along it, facing up.
+        const caustLit = !(sec.sky || sec.lamps === 'none' || sec.lamps === 'dark') && !lightsOut(seg.s);
+        seg.floor.material.emission = caustLit ? CAUSTIC_GLOW : 0.02;
         if (sec.sky || sec.lamps === 'none' || sec.lamps === 'dark') { hide(seg.caustA); hide(seg.caustB); }
         else {
           const [da, db] = causticDrift(time), fy = (sec.shallow ? -0.45 : -0.6) + 0.012;
@@ -4199,7 +4208,7 @@ export function createRide(canvas, state, sector, events, opts = {}) {
     bloomAhead() { return spawnBloom(s + 10, offset * 0.6, 1.2); },
     get locks() { return locks.length; },
   };
-  if (import.meta.env.DEV) window.__ride = { get jumpY() { return jumpY; }, get darkRange() { return darkRange; }, upstream, get upstreamSeen() { return upstreamSeen; }, streakFlowAt: (v) => streakFlow(v ?? track.sectionAt(s).sec.speed, upstream, s), afterDock, routeLines: () => routeLines(track.sectionAt(s).sec), get speed() { return speed; }, flowHere: () => flowHere(track.sectionAt(s).sec), set darkRange(v) { darkRange = v; }, learning, habits, omenWeights: (pool) => weigh(pool, habits.h, RAFT_ANSWERS), set omenCool(v) { omenCool = v; }, get omenCool() { return omenCool; }, raftPA, directRoute, settleRoute, lampLights: () => { return segments.filter((g) => g.lampPos).map((g) => ({ zone: raftZone(track.sectionAt(g.s).sec), ...raftLight(track.sectionAt(g.s).sec, lampColor, { intensity: 9.5, range: 10.5 }) })); }, get shotsFired() { return shotsFired; }, get taught() { return [...taught]; }, parts, camRig, effects, undertowWake: wake, waterField: field, ringParts, wakeParts, streakParts, stir, flashes, gatherLights: () => gatherLights(fx.eye), budget, blaster, get wedges() { return lastWedges; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get scenery() { return lastScenery; }, room, shots, set padAssist(v) { padAssistTest = v; }, get aimFriction() { return input.aimFriction; }, parts, blooms, tokens, drop, spawnDrop, get assess() { return assess; }, set assessAt(v) { assessAt = v; }, set tokenCool(v) { tokenCool = v; }, get offset() { return offset; }, set offset(v) { offset = v; }, omen: (k) => startOmen(k), get omenState() { return omen; }, get director() { return director; }, get eye() { return fx.eye; }, track, hull, puncture: (c, cause = 'scrape') => hull.puncture(c, cause), overboard: () => goOverboard('test'), free: () => restrained && !restrained.freed && freeRestrained(), shove: () => shove(fx.eye, fx.fwd), ping: () => ping(fx.eye, fx.fwd), fireAt: (dir) => { fireProfile(fx.eye, fx.look, dir || fx.fwd); return state.profile; }, hitTarget: (key) => { const t = targets().find((x) => x.key === key); if (t) { shotProfile = state.profile; t.fn(); } return !!t; }, get wave() { return wave; }, set bot(v) { devBot = v; }, spawnEnc: (kind, extra = {}) => spawn({ e: { kind, ...extra }, s: s + 10, sec: track.sectionAt(s).sec }), get coop() { return { climber, crewGrab, ballast, restrained, protect, focusing, fov, profile: state.profile, special: state.special }; }, reset: () => { overboard = null; capsize = null; trailGrab = null; hull.state.capsized = false; }, capsize: () => startCapsize(), get swimming() { return overboard; }, get capsized() { return capsize; }, get grab() { return trailGrab; }, valve, linked, lifeguard, locker, wake, passengerStep, burst: () => burst(fx.eye, fx.fwd), get s() { return s; }, set s(v) { s = v; }, get waveRide() { return waveRide; }, ropes, debrisPool, get sea() { return sea; }, get hullFx() { return hullFx; }, get raftUp() { return raftUpTest; } };
+  if (import.meta.env.DEV) window.__ride = { causticStats, get jumpY() { return jumpY; }, get darkRange() { return darkRange; }, upstream, get upstreamSeen() { return upstreamSeen; }, streakFlowAt: (v) => streakFlow(v ?? track.sectionAt(s).sec.speed, upstream, s), afterDock, routeLines: () => routeLines(track.sectionAt(s).sec), get speed() { return speed; }, flowHere: () => flowHere(track.sectionAt(s).sec), set darkRange(v) { darkRange = v; }, learning, habits, omenWeights: (pool) => weigh(pool, habits.h, RAFT_ANSWERS), set omenCool(v) { omenCool = v; }, get omenCool() { return omenCool; }, raftPA, directRoute, settleRoute, lampLights: () => { return segments.filter((g) => g.lampPos).map((g) => ({ zone: raftZone(track.sectionAt(g.s).sec), ...raftLight(track.sectionAt(g.s).sec, lampColor, { intensity: 9.5, range: 10.5 }) })); }, get shotsFired() { return shotsFired; }, get taught() { return [...taught]; }, parts, camRig, effects, undertowWake: wake, waterField: field, ringParts, wakeParts, streakParts, stir, flashes, gatherLights: () => gatherLights(fx.eye), budget, blaster, get wedges() { return lastWedges; }, get chain() { return lastChain; }, get eyeExposure() { return eyeExposure; }, renderer, get scenery() { return lastScenery; }, room, shots, set padAssist(v) { padAssistTest = v; }, get aimFriction() { return input.aimFriction; }, parts, blooms, tokens, drop, spawnDrop, get assess() { return assess; }, set assessAt(v) { assessAt = v; }, set tokenCool(v) { tokenCool = v; }, get offset() { return offset; }, set offset(v) { offset = v; }, omen: (k) => startOmen(k), get omenState() { return omen; }, get director() { return director; }, get eye() { return fx.eye; }, track, hull, puncture: (c, cause = 'scrape') => hull.puncture(c, cause), overboard: () => goOverboard('test'), free: () => restrained && !restrained.freed && freeRestrained(), shove: () => shove(fx.eye, fx.fwd), ping: () => ping(fx.eye, fx.fwd), fireAt: (dir) => { fireProfile(fx.eye, fx.look, dir || fx.fwd); return state.profile; }, hitTarget: (key) => { const t = targets().find((x) => x.key === key); if (t) { shotProfile = state.profile; t.fn(); } return !!t; }, get wave() { return wave; }, set bot(v) { devBot = v; }, spawnEnc: (kind, extra = {}) => spawn({ e: { kind, ...extra }, s: s + 10, sec: track.sectionAt(s).sec }), get coop() { return { climber, crewGrab, ballast, restrained, protect, focusing, fov, profile: state.profile, special: state.special }; }, reset: () => { overboard = null; capsize = null; trailGrab = null; hull.state.capsized = false; }, capsize: () => startCapsize(), get swimming() { return overboard; }, get capsized() { return capsize; }, get grab() { return trailGrab; }, valve, linked, lifeguard, locker, wake, passengerStep, burst: () => burst(fx.eye, fx.fwd), get s() { return s; }, set s(v) { s = v; }, get waveRide() { return waveRide; }, ropes, debrisPool, get sea() { return sea; }, get hullFx() { return hullFx; }, get raftUp() { return raftUpTest; } };
 
   /** ?show=: put the ride into a fixed, readable state for screenshots and visual review. */
   function showcase(name) {

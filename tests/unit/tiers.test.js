@@ -54,5 +54,14 @@ describe('automatic quality', () => {
     expect(thinning('ultra', 0.65).shadows).toBe(1);
     for (const t of ['low', 'medium', 'high', 'ultra']) for (const k of [1, 0.8, 0.65, 0.5]) expect(thinning(t, k).hazeSteps).toBeGreaterThanOrEqual(8); // the engine's floor
   });
+  it('paints the caustics on the GPU from Medium up, and slows then stops them as the render scale falls', () => {
+    expect(TIERS.low.caustics).toBe(0); expect(TIERS.medium.caustics).toBe(0.5);
+    expect(TIERS.high.caustics).toBe(1); expect(TIERS.ultra.caustics).toBe(1);
+    expect(thinning('high', 1).caustics).toBe(1);
+    expect(thinning('high', 0.8).caustics).toBe(0.5);
+    expect(thinning('high', 0.65).caustics).toBeLessThan(0.5);
+    expect(thinning('high', 0.5).caustics).toBe(0);
+    for (const k of [1, 0.8, 0.65, 0.5]) expect(thinning('low', k).caustics).toBe(0);
+  });
 });
 

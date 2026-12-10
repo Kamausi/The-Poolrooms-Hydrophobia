@@ -16,11 +16,13 @@ export const G = 9.81;
 /**
  * One wave: amplitude (m), wavelength (m), direction [x, z] (any length), steepness 0..1 (Gerstner Q: 0 a sine,
  * 1 a sharp crest) and a phase.
- * @typedef {{ amp: number, length: number, dir: number[], steep?: number, phase?: number }} Wave
+ * @typedef {{ amp: number, length: number, dir: number[], steep?: number, phase?: number, depth?: number }} Wave
  */
 
 /** Deep-water angular frequency of a wave (rad/s). */
-export const omega = (length) => Math.sqrt(G * ((2 * Math.PI) / length));
+// In water of finite depth d a wave runs slower: omega^2 = g k tanh(k d) (deep water when d is left out). The
+// channels hold well under a metre, where a long swell moves at about sqrt(g d), not at its deep-water speed.
+export const omega = (length, depth = Infinity) => { const k = (2 * Math.PI) / length; return Math.sqrt(G * k * (Number.isFinite(depth) ? Math.tanh(k * depth) : 1)); };
 
 /**
  * The waves on a section's water. Calm channels carry a light chop running mostly across the channel (so the raft's
@@ -38,7 +40,10 @@ export function seaState(sec = {}) {
     { amp: 0.012 * chop, length: 4.5, dir: [0.3, -0.95], steep: 0.5, phase: 4.1 },
   ];
   if (sec.wavepool) waves.push({ amp: 0.2, length: 11, dir: [0, -1], steep: 0.55, phase: 0.6 });
-  return waves;
+  // The water's depth under the raft (the channel floor sits about 0.6 m down, less in the shallows; a wave pool's
+  // basin is deeper), so each wave runs at the speed it would in that depth.
+  const depth = sec.wavepool ? 1.5 : sec.shallow ? 0.3 : 0.6;
+  return waves.map((w) => ({ ...w, depth }));
 }
 
 /**
@@ -50,7 +55,7 @@ export function gerstner(waves, x, z, t) {
   let height = 0, sx = 0, sz = 0, dx = 0, dz = 0;
   for (const w of waves) {
     const l = Math.hypot(w.dir[0], w.dir[1]) || 1, ux = w.dir[0] / l, uz = w.dir[1] / l;
-    const k = (2 * Math.PI) / w.length, theta = k * (ux * x + uz * z) - omega(w.length) * t + (w.phase || 0);
+    const k = (2 * Math.PI) / w.length, theta = k * (ux * x + uz * z) - omega(w.length, w.depth) * t + (w.phase || 0);
     // Gerstner's Q_i = steep / (k·A·N): with steep ≤ 1 the crests sharpen but never loop over.
     const along = ((w.steep ?? 0) / (k * waves.length)) * Math.cos(theta);
     const c = Math.cos(theta), s = Math.sin(theta);
